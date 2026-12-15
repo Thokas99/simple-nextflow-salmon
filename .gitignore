@@ -1,4 +1,5 @@
 .nextflow*
+.worktrees/
 work/
 results/
 new_results/

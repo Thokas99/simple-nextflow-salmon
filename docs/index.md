@@ -12,12 +12,12 @@ nextflow run Thokas99/simple-nextflow-salmon \
   --outdir results
 ```
 
-Use a directory containing the required GENCODE reference files, or add `--download_reference true` to fetch missing ones. Check the [samplesheet format](inputs.md) or use `--fastq_dir` for automatic discovery.
+Point `--reference_dir` at the [required GENCODE files](reference-cache.md#reference-files), or add `--download_reference true` to fetch missing files. For an input check before quantification, add `--validate_only true` and use a separate output directory. Review the resolved samplesheet before the full run.
 
 ## Run and interpret
 
-- **Choose a runtime:** [Install with Apptainer or Docker](installation.md), [run on Slurm](hpc-apptainer.md), or [build a local SIF](installation.md#dependency-image).
-- **Check the reference:** [See what goes into the Salmon index and when it is rebuilt](reference-cache.md).
-- **Review the results:** [Find the MultiQC report, Salmon estimates, and tximport matrices](outputs.md). See [troubleshooting](troubleshooting.md) if a run fails.
+1. [Prepare paired FASTQs](inputs.md). Give all technical lanes from the same biological sample the same sample ID.
+2. [Choose a runtime](installation.md). Use Apptainer or Docker locally, or [run on Slurm](hpc-apptainer.md).
+3. [Review the results](outputs.md). Start with MultiQC and retain the tximport RDS, resolved samplesheet, and run metadata.
 
 [Release notes](https://github.com/Thokas99/simple-nextflow-salmon/releases)

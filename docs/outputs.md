@@ -1,10 +1,23 @@
 # Outputs and downstream analysis
 
-`quant.sf` is Salmon's transcript-level result. `NumReads` is a fractional estimated fragment count; `TPM` is within-sample abundance; `EffectiveLength` reflects fragment-length correction.
+## Review the run
 
-tximport aggregates versioned transcripts to versioned gene IDs with `countsFromAbundance = "no"`. The complete `salmon_gene_tximport.rds` is authoritative because it retains counts, abundance, effective lengths, and tximport metadata. TSV matrices are convenient views. `gene_annotation.tsv` separates gene symbols/types from the primary gene ID, while `tx2gene.tsv` stays exactly two columns.
+Open `qc/multiqc/multiqc_report.html` to review read QC and quantification metrics. The report combines FastQC-Rust, fasterp, SeqKit, Salmon, and the post-tximport estimated library size and detected-gene metrics. Use them to investigate unusual samples in context. The workflow does not assign pass/fail labels or exclude samples.
 
-For edgeR:
+FastQC-Rust, SeqKit, and fasterp QC inspect the original reads. Salmon also receives the original reads by default. With `--trim true`, Salmon receives adapter-trimmed pairs; quality, length, and polyG filters remain off.
+
+## Interpret estimates
+
+| File | How to read it |
+| --- | --- |
+| `salmon/<sample>/quant.sf` | Transcript estimates. `NumReads` is an estimated fragment count that can be fractional; `TPM` expresses relative abundance within the sample; `EffectiveLength` accounts for fragment length. |
+| `tximport/salmon_gene_tximport.rds` | Gene-level estimates, abundance, and effective lengths. Keep the RDS for downstream tools that use all three. |
+| `summary/sample_count_summary.tsv` | Per-sample count summary. |
+| `qc/salmon_metrics.tsv` | Native Salmon metadata plus the number of input FASTQ pairs. It does not recompute mapping rates. |
+
+tximport maps versioned transcript IDs to versioned gene IDs using `countsFromAbundance = "no"`. The TSV matrices expose the same quantities separately. Use the gene ID as the key; `gene_annotation.tsv` records gene symbols and types, and `tx2gene.tsv` records the transcript-to-gene mapping.
+
+For downstream analysis with edgeR, import the RDS rather than the TPM table:
 
 ```r
 txi <- readRDS("results/tximport/salmon_gene_tximport.rds")
@@ -12,8 +25,8 @@ y <- edgeR::DGEListFromTximport(txi)
 y <- edgeR::calcNormFactors(y)
 ```
 
-`sample_count_summary.tsv` is the canonical per-sample summary. `qc/salmon_metrics.tsv` copies native Salmon `aux_info/meta_info.json` fields and adds the number of normalized FASTQ pairs; it does not reinterpret Salmon counts or calculate custom mapping rates. MultiQC combines native FastQC-Rust, fasterp/fastp, SeqKit, and Salmon reports with the two post-tximport RNA metrics.
+This example imports and normalizes estimates; it does not define an experimental design or test for differential expression.
 
-FastQC-Rust, SeqKit, and fasterp QC inspect the original reads. With `--trim false`, Salmon also receives the original FASTQs. With `--trim true`, fasterp removes adapters only; quality, length, and polyG filtering are disabled, and Salmon receives the trimmed pairs.
+## Rerun record
 
-`pipeline_info/software_versions.tsv` records Nextflow, the OCI image, FastQC-Rust, fasterp, SeqKit, Salmon, MultiQC, Python, R, and tximport versions. The provenance process fails if runtime Salmon differs from the version pinned in the image build environment and cache identity.
+Retain `pipeline_info/resolved_samplesheet.csv`, `run_provenance.json`, `software_versions.tsv`, `execution_trace.tsv`, and the reference-cache manifest. Keep the launch configuration separately. The version report records the configured container, Nextflow, and the tools used in the run. The workflow fails its provenance check if runtime Salmon differs from the version recorded in the cache identity.

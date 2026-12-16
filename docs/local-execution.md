@@ -18,4 +18,8 @@ NXF_ANSI_LOG=0 nextflow run . -profile apptainer,slurm \
 
 The scheduler uses the CPU and memory values in `nextflow.config`. Override process-specific resource parameters as needed. Set `--reference_cache_dir` to a persistent shared path when jobs run across nodes. Keep the Apptainer cache on shared storage visible to compute nodes.
 
-Use `--validate_only true` before expensive work, `-resume` after interruption, and `NXF_ANSI_LOG=0` for line-oriented logs.
+## Check and resume runs
+
+- Before a full run, add `--validate_only true` and write to a separate preflight output directory. Check the resolved samplesheet and the reported reference-cache status. This does not run QC or quantification.
+- For a reproducible run, use a release tag or record the checkout commit. Keep the launch config, parameter values, and [run metadata](outputs.md#rerun-record) with the results.
+- After an interruption, reuse the same launch and work directories and add `-resume` to reuse completed tasks. Use `NXF_ANSI_LOG=0` for line-oriented logs.

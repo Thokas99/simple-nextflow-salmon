@@ -1,5 +1,10 @@
-:root > * {
-  /* Keep active navigation at AA contrast on the tinted background. */
+[data-md-color-scheme="default"] {
   --md-accent-fg-color: #4051b5;
   --md-accent-fg-color--transparent: #4051b51a;
+}
+
+[data-md-color-scheme="slate"] {
+  --md-typeset-a-color: #b6c2ff;
+  --md-accent-fg-color: #b6c2ff;
+  --md-accent-fg-color--transparent: #b6c2ff1a;
 }

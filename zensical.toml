@@ -1,0 +1,31 @@
+[project]
+site_name = "simple-nextflow-salmon"
+site_description = "Run paired-end bulk RNA-seq QC and Salmon quantification with Nextflow."
+site_url = "https://thokas99.github.io/simple-nextflow-salmon/"
+repo_url = "https://github.com/Thokas99/simple-nextflow-salmon"
+repo_name = "Source on GitHub"
+exclude_docs = "/superpowers/"
+extra_css = ["stylesheets/contrast.css"]
+nav = [
+  { "Quick start" = "index.md" },
+  { "Installation" = "installation.md" },
+  { "FASTQs and samplesheets" = "inputs.md" },
+  { "Local and Slurm runs" = "local-execution.md" },
+  { "Apptainer on HPC" = "hpc-apptainer.md" },
+  { "Reference cache" = "reference-cache.md" },
+  { "Outputs" = "outputs.md" },
+  { "Troubleshooting" = "troubleshooting.md" },
+  { "Release procedure" = "release.md" },
+]
+
+[project.theme]
+font = false
+features = ["content.code.copy", "navigation.footer"]
+
+[project.theme.palette]
+primary = "indigo"
+accent = "custom"
+
+[project.validation]
+invalid_links = true
+invalid_link_anchors = true

@@ -16,6 +16,10 @@
 /.superpowers/
 /docs/superpowers/
 
+# Generated documentation and build cache.
+/site/
+/.cache/
+
 # Interpreter caches and local settings.
 __pycache__/
 *.py[cod]

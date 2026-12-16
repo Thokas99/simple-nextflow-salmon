@@ -1,0 +1,5 @@
+:root > * {
+  /* Keep active navigation at AA contrast on the tinted background. */
+  --md-accent-fg-color: #4051b5;
+  --md-accent-fg-color--transparent: #4051b51a;
+}

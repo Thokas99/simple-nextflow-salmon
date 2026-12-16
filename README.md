@@ -10,6 +10,8 @@
 
 A Nextflow workflow for paired-end bulk RNA-seq: read QC, optional adapter trimming, Salmon quantification, and gene-level estimates with tximport. It does not test for differential expression.
 
+[Documentation](https://thokas99.github.io/simple-nextflow-salmon/)
+
 ```mermaid
 flowchart LR
   accTitle: Paired-end RNA-seq workflow
@@ -39,7 +41,7 @@ nextflow run . -profile apptainer --container_image "$image" \
   --outdir results
 ```
 
-Once `v0.6.1` is published, use `nextflow run Thokas99/simple-nextflow-salmon -r v0.6.1` and omit `--container_image` to pull the matching image. Use `-profile docker` for Docker or `-profile apptainer,slurm` for Slurm.
+For release `v0.6.1`, use `nextflow run Thokas99/simple-nextflow-salmon -r v0.6.1` and omit `--container_image` to pull the matching image. Use `-profile docker` for Docker or `-profile apptainer,slurm` for Slurm.
 
 | Option | Behavior |
 | --- | --- |

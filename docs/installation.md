@@ -10,7 +10,7 @@ NXF_ANSI_LOG=0 nextflow run Thokas99/simple-nextflow-salmon \
   --fastq_dir /data/fastqs --reference_dir /data/reference/raw --outdir results
 ```
 
-After `v0.6.1` is published, Nextflow pulls the pinned `ghcr.io/thokas99/simple-nextflow-salmon:0.6.1` OCI image and caches it through Apptainer. Until then, [build a local SIF](#dependency-image).
+Nextflow pulls the `ghcr.io/thokas99/simple-nextflow-salmon:0.6.1` OCI image and caches it through Apptainer. For an unreleased checkout, [build a local SIF](#dependency-image).
 
 ## Docker
 
@@ -33,7 +33,7 @@ NXF_ANSI_LOG=0 nextflow run . -profile apptainer,slurm \
 
 ## Dependency image
 
-Docker and native Apptainer builds use the base image digests from [`Containerfile`](../Containerfile), the same build steps, and the same pinned scientific dependencies. `envs/salmon-rnaseq.yml` is a build input, not a runtime Conda profile. GitHub Actions builds and tests the Docker image before publishing it.
+Docker and native Apptainer builds use the base image digests from [`Containerfile`](https://github.com/Thokas99/simple-nextflow-salmon/blob/main/Containerfile), the same build steps, and the same pinned scientific dependencies. `envs/salmon-rnaseq.yml` is a build input, not a runtime Conda profile. GitHub Actions builds and tests the Docker image before publishing it.
 
 From the checkout, build a local image with Apptainer 1.6 or later. If you already have the SIF at the path shown, skip the build command. To rebuild, set `image` to a new path first:
 

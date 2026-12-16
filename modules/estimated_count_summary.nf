@@ -9,6 +9,7 @@ process ESTIMATED_COUNT_SUMMARY {
     path quant_dirs
     path gene_estimated_counts
     path samplesheet
+    path helper
 
     output:
     path "estimated_count_summary.tsv", emit: estimated_count_summary
@@ -17,7 +18,7 @@ process ESTIMATED_COUNT_SUMMARY {
 
     script:
     """
-    Rscript "${projectDir}/scripts/estimated_count_summary.R" \\
+    Rscript "${helper}" \\
       --gene_estimated_counts "${gene_estimated_counts}" \\
       --samplesheet "${samplesheet}" \\
       --outdir .

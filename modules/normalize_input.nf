@@ -9,6 +9,7 @@ process NORMALIZE_INPUT {
     tuple val(source_arg), path(input_source)
     val fastq_naming
     val input_kind
+    path validator
 
     output:
     path 'resolved_samplesheet.csv', emit: samplesheet
@@ -18,7 +19,7 @@ process NORMALIZE_INPUT {
     def source_arg_quoted = source_arg.toString().replace("'", "'\\''")
     def input_source_quoted = input_source.toString().replace("'", "'\\''")
     """
-    python3 "${projectDir}/scripts/validate_samplesheet.py" '${input_source_quoted}' \\
+    python3 "${validator}" '${input_source_quoted}' \\
       --input-kind ${input_kind} \\
       --fastq-naming ${fastq_naming} \\
       --launch-dir '${launchDir}' \\
@@ -31,7 +32,7 @@ process NORMALIZE_INPUT {
     def source_arg_quoted = source_arg.toString().replace("'", "'\\''")
     def input_source_quoted = input_source.toString().replace("'", "'\\''")
     """
-    python3 "${projectDir}/scripts/validate_samplesheet.py" '${input_source_quoted}' \\
+    python3 "${validator}" '${input_source_quoted}' \\
       --input-kind ${input_kind} \\
       --fastq-naming ${fastq_naming} \\
       --launch-dir '${launchDir}' \\

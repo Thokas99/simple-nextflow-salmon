@@ -1,6 +1,8 @@
 nextflow.enable.dsl = 2
 
 include { FASTQC } from './modules/fastqc'
+include { FASTERP } from './modules/fasterp'
+include { SEQKIT_STATS } from './modules/seqkit_stats'
 include { MULTIQC } from './modules/multiqc'
 include { BUILD_FULL_DECOY_REFERENCE } from './modules/build_full_decoy_reference'
 include { SALMON_INDEX } from './modules/salmon_index'
@@ -36,6 +38,7 @@ Reference:
 Analysis:
   --lib_type        Salmon library type (default: A)
   --outdir          Output directory (default: results)
+  --trim            Trim adapters with fasterp (default: false)
 
 Utilities:
   --validate_only   Normalize and validate inputs without scheduling analysis
@@ -98,7 +101,7 @@ def sha256(path) {
 
 def validate_params() {
     def errors = []
-    def boolean_names = ['validate_only', 'refresh_reference', 'download_reference']
+    def boolean_names = ['validate_only', 'refresh_reference', 'download_reference', 'trim']
     def booleans = boolean_names.collectEntries { name -> [(name): as_bool(params[name], name, errors)] }
     if (!(params.lib_type ==~ /^(A|[IU][SFUO][RFUO])$/)) errors << "--lib_type '${params.lib_type}' is invalid; use A or a Salmon paired-end library code"
     def salmon_k = params.salmon_k.toString().isInteger() ? params.salmon_k.toString().toInteger() : 0
@@ -108,7 +111,7 @@ def validate_params() {
     def supplied_inputs = [samplesheet: params.samplesheet, fastq_dir: params.fastq_dir].findAll { _key, value -> value?.toString()?.trim() }
     if (supplied_inputs.size() != 1) errors << 'provide exactly one of --samplesheet or --fastq_dir'
     if (!(params.fastq_naming in ['auto', 'illumina', 'mgi', 'simple'])) errors << '--fastq_naming must be auto, illumina, mgi, or simple'
-    ['fastqc', 'reference', 'index', 'salmon', 'tximport', 'summary', 'multiqc'].each { process ->
+    ['fastqc', 'fasterp', 'seqkit', 'reference', 'index', 'salmon', 'tximport', 'summary', 'multiqc'].each { process ->
         def cpus = params["${process}_cpus"]
         if (!cpus.toString().isInteger() || cpus.toString().toInteger() < 1) errors << "--${process}_cpus must be a positive integer"
         def memory = params["${process}_memory"]?.toString()
@@ -199,7 +202,8 @@ workflow {
         System.exit(0)
     }
     def checked = validate_params()
-    def normalized = NORMALIZE_INPUT(tuple(checked.input_arg, checked.input_path), params.fastq_naming, checked.input_kind)
+    def normalized = NORMALIZE_INPUT(tuple(checked.input_arg, checked.input_path), params.fastq_naming, checked.input_kind,
+        file("${projectDir}/scripts/validate_samplesheet.py"))
     def normalized_sheet = normalized.samplesheet
     def rows = normalized.metadata.map { metadata_file -> new groovy.json.JsonSlurper().parse(metadata_file.toFile()).rows }
         .flatten()
@@ -213,7 +217,7 @@ workflow {
     def salmon_version = installed_salmon_version()
     def identity = [pipeline_version: workflow.manifest.version, gencode_release: params.gencode_release,
                     genome_patch: params.genome_patch, salmon_version: salmon_version,
-                    seqkit_version: '2.10.0', salmon_k: params.salmon_k, index_options: '--gencode'] + fingerprints
+                    seqkit_version: '2.14.0', salmon_k: params.salmon_k, index_options: '--gencode'] + fingerprints
     def cache_key = java.security.MessageDigest.getInstance('SHA-256').digest(groovy.json.JsonOutput.toJson(identity).bytes).encodeHex().toString()
     def cache_dir = checked.cache_root.resolve(cache_key)
     if (checked.booleans.refresh_reference && cache_dir.exists()) error "--refresh_reference will not overwrite immutable cache ${cache_dir}; select an empty --reference_cache_dir"
@@ -223,7 +227,8 @@ workflow {
     def provenance_base = [started_at: java.time.Instant.now().toString(), state: 'completed', pipeline_name: workflow.manifest.name, pipeline_version: workflow.manifest.version,
         git_revision: workflow.revision ?: 'local', nextflow_version: workflow.nextflow.version,
         launch_command: "nextflow run ${workflow.projectDir.name} -profile ${workflow.profile ?: 'standard'}",
-        profile: workflow.profile ?: 'standard', parameters: params.findAll { key, _value -> !(key.toString() =~ /(?i)(token|secret|password|key)/) }
+        profile: workflow.profile ?: 'standard', container_image: params.container_image,
+        parameters: params.findAll { key, _value -> !(key.toString() =~ /(?i)(token|secret|password|key)/) }
             .collectEntries { key, value -> [(key): key.toString().endsWith('dir') || key == 'samplesheet' ? new File(value?.toString() ?: '').name : value] },
         references: [[filename: refs[0].name, sha256: fingerprints.transcript_sha256], [filename: refs[1].name, sha256: fingerprints.genome_sha256], [filename: refs[2].name, sha256: fingerprints.gtf_sha256]],
         reference_cache_key: cache_key, salmon_version: salmon_version]
@@ -236,30 +241,41 @@ workflow {
     if (checked.booleans.validate_only) {
         log.info "Input normalization scheduled using ${checked.input_kind}: ${checked.input_arg}"
         log.info reuse_manifest ? "Compatible immutable cache: ${cache_key}" : "Reference cache will be built: ${cache_key}"
-        return
-    }
-
-    FASTQC(rows)
-    if (reuse_manifest) {
-        log.info "Reusing immutable reference cache ${cache_key}"
-        reference_gtf = channel.value(file(cache_dir.resolve('annotation.gtf.gz')))
-        salmon_index = channel.value(tuple(file(cache_dir.resolve('salmon_index')), file(cache_dir.resolve('reference_manifest.json'))))
     } else {
-        BUILD_FULL_DECOY_REFERENCE(channel.value(tuple(refs[0], refs[1], refs[2])))
-        SALMON_INDEX(BUILD_FULL_DECOY_REFERENCE.out.reference_files, channel.value(identity))
-        reference_gtf = SALMON_INDEX.out.reference_gtf
-        salmon_index = SALMON_INDEX.out.index
-        PUBLISH_REFERENCE_CACHE(BUILD_FULL_DECOY_REFERENCE.out.reference_files, SALMON_INDEX.out.index,
-            channel.value(tuple(cache_dir.toString(), cache_key)))
-    }
+        FASTQC(rows)
+        FASTERP(rows, channel.value(checked.booleans.trim))
+        SEQKIT_STATS(rows)
+        def salmon_samples = samples
+        if (checked.booleans.trim) {
+            salmon_samples = FASTERP.out.trimmed_reads
+                .map { sample, r1, r2 -> tuple(sample, r1, r2) }
+                .groupTuple(by: 0)
+                .map { sample, r1, r2 -> tuple(sample, r1, r2, r1.size()) }
+        }
+        if (reuse_manifest) {
+            log.info "Reusing immutable reference cache ${cache_key}"
+            reference_gtf = channel.value(file(cache_dir.resolve('annotation.gtf.gz')))
+            salmon_index = channel.value(tuple(file(cache_dir.resolve('salmon_index')), file(cache_dir.resolve('reference_manifest.json'))))
+        } else {
+            BUILD_FULL_DECOY_REFERENCE(channel.value(tuple(refs[0], refs[1], refs[2])))
+            SALMON_INDEX(BUILD_FULL_DECOY_REFERENCE.out.reference_files, channel.value(identity))
+            reference_gtf = SALMON_INDEX.out.reference_gtf
+            salmon_index = SALMON_INDEX.out.index
+            java.nio.file.Files.createDirectories(checked.cache_root)
+            PUBLISH_REFERENCE_CACHE(BUILD_FULL_DECOY_REFERENCE.out.reference_files, SALMON_INDEX.out.index,
+                channel.value(tuple(checked.cache_root, cache_key)))
+        }
 
-    SALMON_QUANT(samples, salmon_index)
-    quant_dirs = SALMON_QUANT.out.quant_dirs.map { _sample, _pair_count, dir -> dir }
-    all_quant_dirs = quant_dirs.collect()
-    TXIMPORT(all_quant_dirs, reference_gtf, normalized_sheet)
-    ESTIMATED_COUNT_SUMMARY(all_quant_dirs, TXIMPORT.out.gene_estimated_counts, normalized_sheet)
-    SALMON_METRICS(all_quant_dirs, normalized_sheet, ESTIMATED_COUNT_SUMMARY.out.sample_count_summary)
-    reports = FASTQC.out.reports.mix(quant_dirs).mix(SALMON_METRICS.out.multiqc_general)
-    MULTIQC(reports.collect())
-    PROVENANCE(provenance, MULTIQC.out.report, ESTIMATED_COUNT_SUMMARY.out.sample_count_summary, SALMON_METRICS.out.metrics)
+        SALMON_QUANT(salmon_samples, salmon_index)
+        quant_dirs = SALMON_QUANT.out.quant_dirs.map { _sample, _pair_count, dir -> dir }
+        all_quant_dirs = quant_dirs.collect()
+        TXIMPORT(all_quant_dirs, reference_gtf, normalized_sheet, file("${projectDir}/scripts/tximport_gene_summary.R"))
+        ESTIMATED_COUNT_SUMMARY(all_quant_dirs, TXIMPORT.out.gene_estimated_counts, normalized_sheet,
+            file("${projectDir}/scripts/estimated_count_summary.R"))
+        SALMON_METRICS(all_quant_dirs, normalized_sheet, ESTIMATED_COUNT_SUMMARY.out.sample_count_summary,
+            file("${projectDir}/scripts/salmon_metrics.py"))
+        reports = FASTQC.out.reports.mix(FASTERP.out.reports).mix(SEQKIT_STATS.out.report).mix(quant_dirs).mix(SALMON_METRICS.out.multiqc_general)
+        MULTIQC(reports.collect(), file("${projectDir}/conf/multiqc_config.yml"))
+        PROVENANCE(provenance, MULTIQC.out.report, ESTIMATED_COUNT_SUMMARY.out.sample_count_summary, SALMON_METRICS.out.metrics)
+    }
 }

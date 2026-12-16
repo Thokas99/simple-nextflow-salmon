@@ -9,6 +9,7 @@ process SALMON_METRICS {
     path quant_dirs
     path samplesheet
     path sample_count_summary
+    path helper
 
     output:
     path "salmon_metrics.tsv", emit: metrics
@@ -17,7 +18,7 @@ process SALMON_METRICS {
     script:
     def quant_args = quant_dirs.collect { dir -> "'${dir.toString().replace("'", "'\\''")}'" }.join(' ')
     """
-    python3 "${projectDir}/scripts/salmon_metrics.py" \\
+    python3 "${helper}" \\
       --quant-dirs ${quant_args} \\
       --samplesheet "${samplesheet}" \\
       --sample-count-summary "${sample_count_summary}" \\

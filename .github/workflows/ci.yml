@@ -9,10 +9,7 @@ permissions:
   contents: read
 
 jobs:
-  validation:
-    strategy:
-      matrix:
-        nextflow: ['24.10.0', '26.04.6']
+  checks:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -22,22 +19,17 @@ jobs:
           java-version: '17'
       - uses: nf-core/setup-nextflow@893c28b667aedeba26e37f296d260ccc5bc4d914 # v3.0.1
         with:
-          version: ${{ matrix.nextflow }}
-      - uses: mamba-org/setup-micromamba@f457c30a868e4760d3a6fcea5f25dc655b8edf39 # v3.2.1
-        with:
-          environment-file: envs/salmon-rnaseq.yml
-          cache-environment: true
-      - name: Unit and validation tests
+          version: '26.10.8'
+      - name: Unit, validation, and syntax checks
         run: |
           python3 -m unittest discover -s tests -p 'test_*.py'
           bash tests/test_validation.sh
-          if [ "${{ matrix.nextflow }}" = "26.04.6" ]; then
-            bash tests/test_stub_workflow.sh
-          fi
-          nextflow config -profile conda >/dev/null
+          nextflow config -profile apptainer,slurm,ci >/dev/null
+          nextflow config -profile docker,ci >/dev/null
+          NXF_SYNTAX_PARSER=v2 nextflow lint .
           git diff --check
 
-  real-workflow:
+  shared-container:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -47,23 +39,14 @@ jobs:
           java-version: '17'
       - uses: nf-core/setup-nextflow@893c28b667aedeba26e37f296d260ccc5bc4d914 # v3.0.1
         with:
-          version: '26.04.6'
-      - uses: mamba-org/setup-micromamba@f457c30a868e4760d3a6fcea5f25dc655b8edf39 # v3.2.1
-        with:
-          environment-file: envs/salmon-rnaseq.yml
-          cache-environment: true
-      - name: Real miniature workflow
+          version: '26.10.8'
+      - name: Build pinned scientific image
+        run: docker build --pull --tag ghcr.io/thokas99/simple-nextflow-salmon:0.6.0 --file Containerfile .
+      - name: Stub workflow in shared image
+        env:
+          SNS_TEST_PROFILE: docker,ci
+        run: bash tests/test_stub_workflow.sh
+      - name: Real workflow in shared image
+        env:
+          SNS_TEST_PROFILE: docker,ci
         run: bash tests/test_real_workflow.sh
-
-  strict-syntax:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v4
-        with:
-          distribution: temurin
-          java-version: '17'
-      - uses: nf-core/setup-nextflow@893c28b667aedeba26e37f296d260ccc5bc4d914 # v3.0.1
-        with:
-          version: '26.04.6'
-      - run: NXF_SYNTAX_PARSER=v2 nextflow lint .

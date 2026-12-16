@@ -3,33 +3,41 @@
 [![CI](https://github.com/Thokas99/simple-nextflow-salmon/actions/workflows/ci.yml/badge.svg)](https://github.com/Thokas99/simple-nextflow-salmon/actions/workflows/ci.yml)
 [![Latest release](https://img.shields.io/github/v/release/Thokas99/simple-nextflow-salmon?display_name=tag&sort=semver)](https://github.com/Thokas99/simple-nextflow-salmon/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Nextflow](https://img.shields.io/badge/Nextflow-%E2%89%A524.10.0-23aa62)](https://www.nextflow.io/)
-[![Conda / Micromamba](https://img.shields.io/badge/runtime-Conda%20%2F%20Micromamba-44A833)](https://nextflow.io/docs/latest/conda.html)
+[![Nextflow](https://img.shields.io/badge/Nextflow-%E2%89%A526.10.8-23aa62)](https://www.nextflow.io/)
+[![Apptainer / Docker](https://img.shields.io/badge/runtime-Apptainer%20%2F%20Docker-2496ED)](https://www.nextflow.io/docs/latest/container.html)
 [![GHCR image](https://img.shields.io/badge/image-GHCR-2496ED?logo=docker&logoColor=white)](https://github.com/Thokas99/simple-nextflow-salmon/pkgs/container/simple-nextflow-salmon)
 [![Citation](https://img.shields.io/badge/citation-CFF-orange)](CITATION.cff)
 
-`simple-nextflow-salmon` is a small, reproducible paired-end bulk RNA-seq workflow. It runs FastQC, full-decoy Salmon selective-alignment quantification, and gene-level tximport aggregation, then brings the read and RNA-level QC together in MultiQC.
+`simple-nextflow-salmon` processes paired-end bulk RNA-seq reads with Nextflow. Salmon estimates transcript abundance by selective alignment against a full-decoy index, and tximport summarizes the estimates at gene level. The workflow collects read QC with FastQC-Rust, fasterp, and SeqKit and combines it with quantification metrics in MultiQC. It does not test for differential expression.
 
 ```mermaid
 flowchart LR
-  A[FASTQs] --> B[FastQC]
-  A --> C[Salmon]
-  C --> D[tximport]
-  B --> E[MultiQC]
-  C --> E
-  D --> F[RNA QC]
-  F --> E
+  A[FASTQs] --> B[FastQC-Rust]
+  A --> C[fasterp QC / optional trimming]
+  A --> D[SeqKit stats]
+  A --> E[Salmon full-decoy quant]
+  B --> F[MultiQC]
+  C --> F
+  D --> F
+  E --> F
+  E --> G[tximport]
+  G --> H[RNA QC]
+  H --> F
 ```
+
+The diagram shows the default read routing. With `--trim true`, fasterp sends the adapter-trimmed pairs to Salmon; FastQC-Rust and SeqKit still inspect the original reads.
 
 ## Quick start
 
-Install Java 17+, Nextflow `>=24.10.0`, and Conda or Micromamba. The recommended local and HPC runtime is `-profile conda`; Nextflow creates and manages the environment.
+Install Java 17 or later and Nextflow 26.10.8 or later on the host. Run the scientific tools in Apptainer or Docker.
 
-Run the released workflow directly from GitHub with automatic FASTQ discovery:
+Use the commands below for a published tag with a matching GHCR image. For a checkout without a published image, [build a local Apptainer SIF](docs/installation.md#dependency-image) and pass its absolute path with `--container_image`.
+
+Run with automatic FASTQ discovery:
 
 ```bash
 NXF_ANSI_LOG=0 nextflow run Thokas99/simple-nextflow-salmon \
-  -r v0.5.0 -profile conda \
+  -r v0.6.0 -profile apptainer \
   --fastq_dir /data/fastqs \
   --reference_dir /data/reference/GRCh38_GENCODE/raw \
   --outdir results
@@ -39,16 +47,20 @@ Or provide an explicit samplesheet:
 
 ```bash
 NXF_ANSI_LOG=0 nextflow run Thokas99/simple-nextflow-salmon \
-  -r v0.5.0 -profile conda \
+  -r v0.6.0 -profile apptainer \
   --samplesheet samplesheet.csv \
   --reference_dir /data/reference/GRCh38_GENCODE/raw \
   --outdir results
 ```
 
-To run the current checkout:
+Use `-profile docker` instead when Docker is available. For Slurm, combine profiles: `-profile apptainer,slurm`.
+
+To trim adapters without quality, length, or polyG filtering, add `--trim true`. The default `--trim false` runs fasterp QC only and sends the original FASTQs to Salmon.
+
+To run a local checkout with the published image:
 
 ```bash
-NXF_ANSI_LOG=0 nextflow run . -profile conda \
+NXF_ANSI_LOG=0 nextflow run . -profile apptainer \
   --fastq_dir /data/fastqs \
   --reference_dir /data/reference/GRCh38_GENCODE/raw \
   --outdir results
@@ -56,13 +68,13 @@ NXF_ANSI_LOG=0 nextflow run . -profile conda \
 
 `NXF_ANSI_LOG=0` (equivalent to `-ansi-log false`) disables Nextflow's animated ANSI status display and produces ordinary line-oriented logs. This is useful for `nohup`, log files, HPC schedulers, and long sequencing runs.
 
-Use `nextflow run . --help` for the concise parameter list or `nextflow run . --version` for the checkout version. Advanced CPU and memory parameters remain in `nextflow.config`.
+Run `nextflow run . --help` to list parameters or `nextflow run . --version` to check the workflow version. Set CPU and memory limits in `nextflow.config`. Add `--validate_only true` to check the inputs and reference cache without running QC or quantification.
 
 For a detached background run:
 
 ```bash
 NXF_ANSI_LOG=0 nohup nextflow run Thokas99/simple-nextflow-salmon \
-  -r v0.5.0 -profile conda \
+  -r v0.6.0 -profile apptainer \
   --fastq_dir /data/fastqs \
   --reference_dir /data/reference/GRCh38_GENCODE/raw \
   --outdir results \
@@ -91,7 +103,7 @@ sample,fastq_1,fastq_2
 UDB001,/data/fastqs/UDB001_R1.fastq.gz,/data/fastqs/UDB001_R2.fastq.gz
 ```
 
-The exact normalized mapping consumed by the workflow is always written to `results/pipeline_info/resolved_samplesheet.csv` (or the corresponding `--outdir`).
+The workflow writes the resolved read-to-sample mapping to `results/pipeline_info/resolved_samplesheet.csv`, under the directory you set with `--outdir`. See the [input rules](docs/inputs.md) for relative paths and Apptainer mounts.
 
 ## Reference
 
@@ -114,22 +126,22 @@ Missing files can be downloaded explicitly from the official EBI GENCODE source 
 
 ```bash
 NXF_ANSI_LOG=0 nextflow run Thokas99/simple-nextflow-salmon \
-  -r v0.5.0 -profile conda \
+  -r v0.6.0 -profile apptainer \
   --fastq_dir /data/fastqs \
   --reference_dir /data/reference/GRCh38_GENCODE/raw \
   --download_reference true \
   --outdir results
 ```
 
-Automatic downloading is opt-in. Existing non-empty reference files are never overwritten; failed downloads are discarded before the normal reference validation and immutable cache fingerprinting steps.
+Downloads are opt-in. The workflow discards failed downloads and leaves existing nonempty reference files in place.
 
-The workflow builds and reuses an immutable, source-fingerprinted full-decoy Salmon cache. Its identity includes reference release and patch, source SHA-256 fingerprints, the Salmon version from the committed Conda environment, index k-mer, and index options. See [reference caching](docs/reference-cache.md).
+The Salmon index cache is keyed by the SHA-256 hashes of the transcript, genome, and annotation files; the reference, pipeline, Salmon, and SeqKit versions; and the index k-mer and options. A valid matching index is reused. Changing one of these inputs produces a new cache key. The workflow never overwrites an existing entry; see [reference caching](docs/reference-cache.md) for rebuild instructions.
 
 ## Outputs
 
 ```text
 results/
-├── qc/{fastqc,multiqc}/
+├── qc/{fastqc,fasterp,seqkit,multiqc}/
 ├── qc/salmon_metrics.tsv
 ├── salmon/<sample>/quant.sf
 ├── tximport/
@@ -137,37 +149,47 @@ results/
 └── pipeline_info/{resolved_samplesheet.csv,run_provenance.json,software_versions.tsv,...}
 ```
 
-Salmon produces fractional estimated fragment counts, TPM, and effective lengths. tximport produces gene-level estimated-count, TPM, effective-length, annotation, `tx2gene`, and RDS outputs. `pipeline_info/software_versions.tsv` records the runtime Nextflow, Salmon, FastQC, MultiQC, Python, R, and tximport versions.
+In Salmon's `quant.sf`, `NumReads` is an estimated fragment count and may be fractional. TPM is a within-sample abundance measure. Effective length accounts for fragment length. tximport aggregates transcript estimates with `countsFromAbundance = "no"` and writes gene-level matrices, annotation, `tx2gene`, and the complete `salmon_gene_tximport.rds` object. Use the RDS when downstream tools need abundances and effective lengths as well as counts.
+
+`pipeline_info/software_versions.tsv` records the container identifier and the Nextflow, FastQC-Rust, fasterp, SeqKit, Salmon, MultiQC, Python, R, and tximport versions. Adapter-trimmed FASTQs stay in the Nextflow work directory and feed Salmon only with `--trim true`.
 
 ## QC and MultiQC
 
-The report contains the native FastQC and Salmon modules together with pipeline-specific RNA QC. Native Salmon metadata supplies fields such as processed fragments, mapped fragments, mapping percentage, detected library type, fragment-length statistics, and Salmon version. The custom section adds post-tximport `Estimated library` and `Detected genes` columns.
+MultiQC reads FastQC-Rust, the fastp-compatible fasterp reports, SeqKit, and Salmon output. Salmon supplies the processed and mapped fragment counts, mapping percentage, detected library type, fragment-length statistics, and version. The workflow adds two gene-level metrics after tximport: `Estimated library` and `Detected genes`.
 
-QC values are reported for review. The workflow does not automatically filter samples or assign PASS/FAIL decisions.
+Use these values to review the run. The workflow does not filter samples or assign pass/fail labels.
 
-## Conda / execution profiles
+## Containers and execution profiles
 
-`-profile conda` is the primary local and HPC path. It enables Micromamba and uses the pinned [`envs/salmon-rnaseq.yml`](envs/salmon-rnaseq.yml) environment; manual activation is not required.
+Use Apptainer for local or HPC runs. Apptainer and Docker can use the same published OCI image, `ghcr.io/thokas99/simple-nextflow-salmon:0.6.0`. The workflow also has a `singularity` profile. The executor is local unless you add `slurm`.
 
-Use `-profile ci` for small CI-safe resources. The miniature workflow tests compose profiles as `-profile conda,ci`. Container profiles use `ghcr.io/thokas99/simple-nextflow-salmon:0.5.0`.
+```bash
+nextflow run . -profile apptainer,slurm \
+  --samplesheet samplesheet.csv --reference_dir /data/reference/raw
+```
+
+Docker and the native Apptainer builder share the base image digests, pinned dependencies, and build steps. Use `bash scripts/build_sif.sh` with a new `.sif` output path to build without Docker or BuildKit. Nextflow does not create Conda environments at run time.
 
 ## Reproducibility
 
-Pin a release tag or commit and retain the raw references, resolved samplesheet, cache manifest, run provenance, execution trace, and tximport RDS. Use `-resume` for interrupted runs and `--validate_only true` before expensive work.
+Record the release tag or commit used for a run. Keep the raw references, resolved samplesheet, reference-cache manifest, provenance, execution trace, and tximport RDS with the results. Use `-resume` to reuse completed tasks after an interrupted run.
 
 ## Citation
 
-See [`CITATION.cff`](CITATION.cff). Cite Salmon, tximport, FastQC, MultiQC, and Nextflow as appropriate for your analysis.
+See [`CITATION.cff`](CITATION.cff). Cite Salmon, tximport, FastQC-Rust, fasterp, SeqKit, MultiQC, and Nextflow as appropriate for your analysis.
 
 ## Development
 
 ```bash
 python3 -m unittest discover -s tests -p 'test_*.py'
 bash tests/test_validation.sh
-bash tests/test_stub_workflow.sh
-bash tests/test_real_workflow.sh
+docker build -t ghcr.io/thokas99/simple-nextflow-salmon:0.6.0 -f Containerfile .
+SNS_TEST_PROFILE=docker,ci bash tests/test_stub_workflow.sh
+SNS_TEST_PROFILE=docker,ci bash tests/test_real_workflow.sh
 NXF_SYNTAX_PARSER=v2 nextflow lint .
 git diff --check
 ```
+
+To test with a local SIF, use `SNS_TEST_PROFILE=apptainer,ci` and set `SNS_TEST_IMAGE` to its absolute path before running the stub and real workflow tests. The synthetic fixtures check read routing, cache reuse, and report generation. They do not measure quantification accuracy on biological samples.
 
 See [installation](docs/installation.md), [input rules](docs/inputs.md), [local execution](docs/local-execution.md), and [release procedure](docs/release.md).

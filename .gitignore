@@ -1,25 +1,43 @@
+# Nextflow state, outputs, and local container images.
 .nextflow*
-.worktrees/
-work/
-results/
-new_results/
+/work/
+/results/
+/new_results/
+*.sif
+*.sif.pulling.*
 
-.DS_Store
-.serena/
+# Local worktrees, code indexes, and planning notes.
+/.worktrees/
+/.claude/worktrees/
+/.codegraph/
+/.gitnexus/
+/graphify-out/
+/.serena/
+/.superpowers/
+/docs/superpowers/
+
+# Interpreter caches and local settings.
 __pycache__/
-*.pyc
+*.py[cod]
+.pytest_cache/
+.venv/
 *.conda/
+.Rhistory
+.RData
+.Rproj.user/
+.DS_Store
+.env
+.env.*
+!.env.example
 
-# Keep the workflow small on GitHub. Recreate/download references locally.
-reference/GRCh38_GENCODE/raw/*
-reference/GRCh38_GENCODE/derived/*
-!reference/GRCh38_GENCODE/raw/.gitkeep
-!reference/GRCh38_GENCODE/derived/.gitkeep
-
-# Local data belongs outside the repo.
+# References and sequencing data are local. Keep the synthetic test fixtures.
+/reference/*/raw/*
+/reference/*/derived/*
+!/reference/*/raw/.gitkeep
+!/reference/*/derived/.gitkeep
 data/
 *.fq
 *.fq.gz
 *.fastq
 *.fastq.gz
-!tests/fixtures/fastqs/*.fastq
+!/tests/fixtures/fastqs/*.fastq

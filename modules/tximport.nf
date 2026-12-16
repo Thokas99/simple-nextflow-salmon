@@ -9,6 +9,7 @@ process TXIMPORT {
     path quant_dirs
     path gtf
     path samplesheet
+    path helper
 
     output:
     path "salmon_gene_estimated_counts.tsv", emit: gene_estimated_counts
@@ -23,7 +24,7 @@ process TXIMPORT {
     script:
     def quant_args = quant_dirs.collect { dir -> "'${dir.toString().replace("'", "'\\''")}'" }.join(' ')
     """
-    Rscript "${projectDir}/scripts/tximport_gene_summary.R" \\
+    Rscript "${helper}" \\
       --quant_dirs ${quant_args} \\
       --gtf "${gtf}" \\
       --samplesheet "${samplesheet}" \\

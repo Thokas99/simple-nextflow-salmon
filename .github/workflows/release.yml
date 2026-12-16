@@ -19,11 +19,7 @@ jobs:
           java-version: '17'
       - uses: nf-core/setup-nextflow@893c28b667aedeba26e37f296d260ccc5bc4d914 # v3.0.1
         with:
-          version: '26.04.6'
-      - uses: mamba-org/setup-micromamba@f457c30a868e4760d3a6fcea5f25dc655b8edf39 # v3.2.1
-        with:
-          environment-file: envs/salmon-rnaseq.yml
-          cache-environment: true
+          version: '26.10.8'
       - name: Verify release declarations
         id: version
         run: |
@@ -32,17 +28,26 @@ jobs:
           test "${GITHUB_REF_NAME}" = "v${version}"
           grep -q "^version: [\"']\?${version}[\"']\?$" CITATION.cff
           grep -q "version *= *'${version}'" nextflow.config
+          grep -q "container_image = 'ghcr.io/thokas99/simple-nextflow-salmon:${version}'" nextflow.config
           grep -q "image.version=\"${version}\"" Containerfile
           grep -q "^## \[${version}\]" CHANGELOG.md
           grep -q "v${version}" README.md
-      - name: Release tests
+      - name: Unit, validation, and syntax checks
         run: |
           python3 -m unittest discover -s tests -p 'test_*.py'
           bash tests/test_validation.sh
-          bash tests/test_stub_workflow.sh
-          bash tests/test_real_workflow.sh
+          nextflow config -profile apptainer,slurm,ci >/dev/null
           NXF_SYNTAX_PARSER=v2 nextflow lint .
-          git diff --check
+      - name: Build pinned scientific image
+        run: docker build --pull --tag "ghcr.io/thokas99/simple-nextflow-salmon:${{ steps.version.outputs.value }}" --file Containerfile .
+      - name: Stub workflow in shared image
+        env:
+          SNS_TEST_PROFILE: docker,ci
+        run: bash tests/test_stub_workflow.sh
+      - name: Real workflow in shared image
+        env:
+          SNS_TEST_PROFILE: docker,ci
+        run: bash tests/test_real_workflow.sh
       - name: Build source artifact and notes
         run: |
           version=$(cat VERSION)
@@ -54,12 +59,8 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          file: Containerfile
-          push: true
-          tags: ghcr.io/thokas99/simple-nextflow-salmon:${{ steps.version.outputs.value }}
+      - name: Publish validated image
+        run: docker push "ghcr.io/thokas99/simple-nextflow-salmon:${{ steps.version.outputs.value }}"
       - uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
         with:
           body_path: release-notes.md

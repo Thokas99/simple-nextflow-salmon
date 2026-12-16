@@ -7,6 +7,7 @@ process MULTIQC {
 
     input:
     path inputs
+    path config
 
     output:
     path "multiqc_report.html", emit: report
@@ -14,8 +15,7 @@ process MULTIQC {
 
     script:
     """
-    cp "${projectDir}/conf/multiqc_config.yml" multiqc_config.yml
-    multiqc . --config multiqc_config.yml --outdir . --filename multiqc_report.html --force
+    multiqc . --config "${config}" --outdir . --filename multiqc_report.html --force
     """
 
     stub:

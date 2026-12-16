@@ -29,8 +29,13 @@ for lane, offset in ((1, 0), (2, 20)):
     with gzip.open(r1, "wt") as one, gzip.open(r2, "wt") as two:
         for index in range(20):
             start = offset + index
-            read1 = transcript[start:start + 75]
-            read2 = transcript[start + 125:start + 200][::-1].translate(str.maketrans("ACGT", "TGCA"))
+            if index % 4 == 0:
+                insert = transcript[start:start + 60]
+                read1 = insert + "AGATCGGAAGAGC"
+                read2 = insert[::-1].translate(str.maketrans("ACGT", "TGCA")) + "AGATCGGAAGAGC"
+            else:
+                read1 = transcript[start:start + 75]
+                read2 = transcript[start + 125:start + 200][::-1].translate(str.maketrans("ACGT", "TGCA"))
             one.write(f"@synthetic_{lane}_{index}/1\n{read1}\n+\n{'I' * len(read1)}\n")
             two.write(f"@synthetic_{lane}_{index}/2\n{read2}\n+\n{'I' * len(read2)}\n")
     rows.append(["Synthetic", str(r1), str(r2)])

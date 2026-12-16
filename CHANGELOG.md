@@ -4,6 +4,25 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-15
+
+### Added
+
+- Native FastQC-Rust, fasterp, and SeqKit QC reports in MultiQC.
+- QC-only fasterp processing by default and optional adapter-only trimming with `--trim true`.
+- One pinned scientific OCI image shared by every workflow process, with Apptainer and Docker profiles.
+
+### Changed
+
+- Upgrade Salmon to 2.13.0 and SeqKit to 2.14.0; update the remaining scientific dependencies.
+- Replace Nextflow-managed Conda execution with the versioned shared container.
+- Rebuild reference indexes under the new versioned cache identity while retaining older immutable entries.
+
+### Compatibility
+
+- Samplesheets, automatic FASTQ discovery, multiple FASTQ pairs per sample, full-decoy Salmon quantification, tximport summaries, and local/Slurm execution remain supported.
+- With trimming disabled, Salmon receives the original FASTQs. Trimming disables quality, length, and polyG filtering.
+
 ## [0.5.0] - 2026-08-24
 
 ### Added
@@ -73,7 +92,8 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 - Scientific defaults remain Salmon 2.3.4, automatic library detection, `--deterministic`, `--seqBias`, `--gcBias`, and `countsFromAbundance = "no"`.
 - Use `--lanes-as-samples` only to preserve the pre-0.3 generator behavior for detected lanes.
 
-[Unreleased]: https://github.com/Thokas99/simple-nextflow-salmon/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/Thokas99/simple-nextflow-salmon/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/Thokas99/simple-nextflow-salmon/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/Thokas99/simple-nextflow-salmon/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/Thokas99/simple-nextflow-salmon/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/Thokas99/simple-nextflow-salmon/compare/v0.3.0...v0.3.1

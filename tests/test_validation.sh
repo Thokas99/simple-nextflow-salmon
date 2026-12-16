@@ -26,7 +26,7 @@ test "$(tr -d '[:space:]' < "$repo_dir/VERSION")" = "$(tail -n 1 "$tmp_dir/versi
 
 reference=tests/fixtures/reference/raw
 validate() {
-    nextflow run . -profile conda,ci --samplesheet "$1" --reference_dir "$reference" \
+    nextflow run . -profile ci --samplesheet "$1" --reference_dir "$reference" \
       --outdir "$tmp_dir/results-$2" --download_reference false --validate_only true >"$tmp_dir/$2.log" 2>&1
 }
 reject() {
@@ -37,13 +37,20 @@ reject() {
 }
 
 validate tests/fixtures/samplesheet_single.csv single
+if nextflow run . -profile ci --samplesheet tests/fixtures/samplesheet_single.csv \
+    --reference_dir "$reference" --outdir "$tmp_dir/results-invalid-trim" --trim maybe \
+    --validate_only true >"$tmp_dir/invalid-trim.log" 2>&1; then
+    echo 'Expected invalid --trim value rejection' >&2
+    exit 1
+fi
+grep -q -- '--trim must be true or false' "$tmp_dir/invalid-trim.log"
 validate tests/fixtures/samplesheet.csv standard
 validate tests/fixtures/samplesheet_technical_replicates.csv technical
 grep -q '"biological_samples": 1' "$tmp_dir/results-technical/pipeline_info/resolved_samplesheet.json"
 grep -q '"fastq_pairs": 2' "$tmp_dir/results-technical/pipeline_info/resolved_samplesheet.json"
 
 reject_both() {
-    if nextflow run . -profile conda,ci --samplesheet tests/fixtures/samplesheet_single.csv \
+    if nextflow run . -profile ci --samplesheet tests/fixtures/samplesheet_single.csv \
         --fastq_dir tests/fixtures/fastqs --reference_dir "$reference" --outdir "$tmp_dir/results-both" \
         --validate_only true >"$tmp_dir/both.log" 2>&1; then
         echo 'Expected exactly-one input validation failure' >&2
@@ -59,7 +66,7 @@ EOF
 reject "$tmp_dir/missing.csv" missing
 grep -q 'file not found' "$tmp_dir/missing.log"
 
-if nextflow run . -profile conda,ci --samplesheet tests/fixtures/samplesheet_single.csv \
+if nextflow run . -profile ci --samplesheet tests/fixtures/samplesheet_single.csv \
     --reference_dir "$tmp_dir/missing-reference" --outdir "$tmp_dir/missing-reference-results" \
     --download_reference false --validate_only true >"$tmp_dir/missing-reference.log" 2>&1; then
     echo 'Expected missing-reference validation failure' >&2

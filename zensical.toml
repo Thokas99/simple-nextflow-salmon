@@ -5,7 +5,7 @@ site_url = "https://thokas99.github.io/simple-nextflow-salmon/"
 repo_url = "https://github.com/Thokas99/simple-nextflow-salmon"
 repo_name = "Source on GitHub"
 exclude_docs = "/superpowers/"
-extra_css = ["stylesheets/contrast.css"]
+extra_css = ["stylesheets/site.css"]
 nav = [
   { "Quick start" = "index.md" },
   { "Installation" = "installation.md" },
@@ -19,22 +19,14 @@ nav = [
 ]
 
 [project.theme]
+custom_dir = "docs/templates"
 font = false
 features = ["content.code.copy", "navigation.footer"]
 
-[[project.theme.palette]]
+[project.theme.palette]
 scheme = "slate"
 primary = "indigo"
 accent = "custom"
-toggle.icon = "lucide/moon"
-toggle.name = "Switch to light mode"
-
-[[project.theme.palette]]
-scheme = "default"
-primary = "indigo"
-accent = "custom"
-toggle.icon = "lucide/sun"
-toggle.name = "Switch to dark mode"
 
 [project.validation]
 invalid_links = true

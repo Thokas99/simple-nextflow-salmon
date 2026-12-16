@@ -22,7 +22,7 @@
     "lib_type": {"type": "string", "pattern": "^(A|[IU][SFUO][RFUO])$", "default": "A"},
     "validate_only": {"type": "boolean", "default": false},
     "trim": {"type": "boolean", "default": false},
-    "container_image": {"type": "string", "default": "ghcr.io/thokas99/simple-nextflow-salmon:0.6.0", "description": "Pinned scientific dependency image"},
+    "container_image": {"type": "string", "default": "ghcr.io/thokas99/simple-nextflow-salmon:0.6.1", "description": "Pinned scientific dependency image"},
     "refresh_reference": {"type": "boolean", "default": false},
     "download_reference": {"type": "boolean", "default": false},
     "help": {"type": "boolean", "default": false},

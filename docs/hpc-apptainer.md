@@ -9,4 +9,4 @@ NXF_ANSI_LOG=0 nextflow run . -profile apptainer,slurm \
   --outdir results
 ```
 
-The image is `ghcr.io/thokas99/simple-nextflow-salmon:0.6.0`; Nextflow and Java stay outside it. Use a shared Apptainer cache and ensure work, output, FASTQ, reference, and cache paths are visible on compute nodes. Set site-specific queue, executor, or resource overrides in a separate launch config (`-c site.config`). Immutable reference entries are never removed by the workflow.
+The published `v0.6.1` workflow uses `ghcr.io/thokas99/simple-nextflow-salmon:0.6.1`. Before publication, [build a local SIF](installation.md#dependency-image) and pass its shared absolute path with `--container_image`. Use a shared Apptainer cache and ensure work, output, FASTQ, reference, and cache paths are visible on compute nodes. Set site-specific queue, executor, or resource overrides in a separate launch config (`-c site.config`). The workflow never removes immutable reference entries.

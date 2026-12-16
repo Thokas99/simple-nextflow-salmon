@@ -31,7 +31,7 @@ flowchart LR
 Install Java 17+ and Nextflow 26.10.8+ on the host. For a local checkout, build a SIF with Apptainer 1.6+:
 
 ```bash
-image="$PWD/work/containers/sns-0.6.0.sif"
+image="$PWD/work/containers/sns-0.6.1.sif"
 test -f "$image" || bash scripts/build_sif.sh "$image"
 
 nextflow run . -profile apptainer --container_image "$image" \
@@ -39,7 +39,7 @@ nextflow run . -profile apptainer --container_image "$image" \
   --outdir results
 ```
 
-Once `v0.6.0` is published, use `nextflow run Thokas99/simple-nextflow-salmon -r v0.6.0` and omit `--container_image` to pull the matching image. Use `-profile docker` for Docker or `-profile apptainer,slurm` for Slurm.
+Once `v0.6.1` is published, use `nextflow run Thokas99/simple-nextflow-salmon -r v0.6.1` and omit `--container_image` to pull the matching image. Use `-profile docker` for Docker or `-profile apptainer,slurm` for Slurm.
 
 | Option | Behavior |
 | --- | --- |

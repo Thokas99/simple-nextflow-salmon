@@ -41,7 +41,7 @@ jobs:
         with:
           version: '26.10.8'
       - name: Build pinned scientific image
-        run: docker build --pull --tag ghcr.io/thokas99/simple-nextflow-salmon:0.6.0 --file Containerfile .
+        run: docker build --pull --tag "ghcr.io/thokas99/simple-nextflow-salmon:$(cat VERSION)" --file Containerfile .
       - name: Stub workflow in shared image
         env:
           SNS_TEST_PROFILE: docker,ci

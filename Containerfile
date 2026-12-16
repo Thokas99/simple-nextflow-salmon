@@ -6,8 +6,8 @@ RUN sh /opt/sns-build/container-stage.sh rust
 FROM condaforge/miniforge3:26.9.4-2@sha256:3a0d9b6b5d8b9059aca9b82ee7660b5f558b71fe764b94dea294549e88287bcf AS runtime
 
 LABEL org.opencontainers.image.source="https://github.com/Thokas99/simple-nextflow-salmon" \
-      org.opencontainers.image.version="0.6.0" \
-      org.opencontainers.image.description="Scientific dependencies for simple-nextflow-salmon 0.6.0"
+      org.opencontainers.image.version="0.6.1" \
+      org.opencontainers.image.description="Scientific dependencies for simple-nextflow-salmon 0.6.1"
 
 COPY scripts/container-stage.sh /opt/sns-build/container-stage.sh
 COPY envs/salmon-rnaseq.yml /opt/sns-build/environment.yml

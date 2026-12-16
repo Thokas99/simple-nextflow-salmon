@@ -6,17 +6,17 @@ Install Java 17+, Nextflow `>=26.10.8`, and a container runtime. Apptainer is re
 
 ```bash
 NXF_ANSI_LOG=0 nextflow run Thokas99/simple-nextflow-salmon \
-  -r v0.6.0 -profile apptainer \
+  -r v0.6.1 -profile apptainer \
   --fastq_dir /data/fastqs --reference_dir /data/reference/raw --outdir results
 ```
 
-For a published release, Nextflow pulls the pinned `ghcr.io/thokas99/simple-nextflow-salmon:0.6.0` OCI image and caches it through Apptainer. For an unreleased checkout, build a local SIF as shown below.
+After `v0.6.1` is published, Nextflow pulls the pinned `ghcr.io/thokas99/simple-nextflow-salmon:0.6.1` OCI image and caches it through Apptainer. Until then, [build a local SIF](#dependency-image).
 
 ## Docker
 
 ```bash
 NXF_ANSI_LOG=0 nextflow run Thokas99/simple-nextflow-salmon \
-  -r v0.6.0 -profile docker \
+  -r v0.6.1 -profile docker \
   --fastq_dir /data/fastqs --reference_dir /data/reference/raw --outdir results
 ```
 
@@ -38,7 +38,7 @@ Docker and native Apptainer builds use the base image digests from [`Containerfi
 From the checkout, build a local image with Apptainer 1.6 or later. If you already have the SIF at the path shown, skip the build command. To rebuild, set `image` to a new path first:
 
 ```bash
-image="$PWD/work/containers/sns-0.6.0.sif"
+image="$PWD/work/containers/sns-0.6.1.sif"
 bash scripts/build_sif.sh "$image"
 SNS_TEST_PROFILE=apptainer,ci SNS_TEST_IMAGE="$image" bash tests/test_stub_workflow.sh
 SNS_TEST_PROFILE=apptainer,ci SNS_TEST_IMAGE="$image" bash tests/test_real_workflow.sh

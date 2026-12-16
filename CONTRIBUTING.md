@@ -13,7 +13,7 @@ Keep changes within SnS's paired-end bulk RNA-seq quantification scope and prese
    git diff --check
    ```
 
-4. Validate the container: use the [native Apptainer build and smoke commands](docs/installation.md#dependency-image) locally, or build the OCI image with `docker build -t ghcr.io/thokas99/simple-nextflow-salmon:0.6.0 -f Containerfile .` and run the two smoke tests with `SNS_TEST_PROFILE=docker,ci`. CI runs the Docker build and both smoke tests on pull requests.
+4. Validate the container: use the [native Apptainer build and smoke commands](docs/installation.md#dependency-image) locally, or build the OCI image with `docker build -t "ghcr.io/thokas99/simple-nextflow-salmon:$(cat VERSION)" -f Containerfile .` and run the two smoke tests with `SNS_TEST_PROFILE=docker,ci`. CI runs the Docker build and both smoke tests on pull requests.
 5. Open a pull request and describe compatibility and scientific effects.
 
 Do not commit biological data, credentials, absolute local paths, work directories, or generated results.

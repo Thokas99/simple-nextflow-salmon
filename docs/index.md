@@ -1,27 +1,26 @@
-# Quick start
+# Welcome to the sns documentation
 
-`sns` runs paired-end bulk RNA-seq quantification: read QC with FastQC-Rust and fasterp, optional adapter trimming, Salmon, gene-level tximport estimates, count summaries and a MultiQC report. It does not test for differential expression.
+`sns` is a command-line tool for paired-end bulk RNA-seq. It runs read QC (FastQC-Rust, fasterp), Salmon quantification against a GENCODE 50 / GRCh38.p14 full-decoy index, gene-level tximport estimates, count summaries and a MultiQC report. It does not test for differential expression.
 
-1. [Install the tools](installation.md) with the Apptainer image or pixi, and check them:
+`sns` is one Rust binary that runs these tools and records what it ran. The tools themselves come from an Apptainer image or a pixi environment.
 
-   ```bash
-   sns doctor
-   ```
+## Where to start
 
-2. Describe the reads in a [samplesheet](inputs.md), or let `sns` discover them with `--fastq-dir`.
+- **Getting started.** [Installation](installation.md), then the [Quick start](quickstart.md).
+- **Commands.** One page per command, each ending with its full `--help` output: [doctor](doctor-command.md), [samplesheet](samplesheet-command.md), [index](index-command.md), [run](run-command.md) and [slurm](slurm-command.md) (which also covers `quant` and `aggregate`).
+- **Guides.** [FASTQs and samplesheets](inputs.md), [Reference cache](reference-cache.md), [Resume and provenance](resume.md), [Outputs](outputs.md) and [Troubleshooting](troubleshooting.md).
 
-3. Build the Salmon index once. `--download` fetches the GENCODE 50 / GRCh38.p14 files and checks them against GENCODE's `MD5SUMS`:
+## What a run does
 
-   ```bash
-   sns index --reference-dir reference/GRCh38_GENCODE/raw --download
-   ```
+1. Validates the samplesheet before any tool starts.
+2. Builds or reuses the Salmon index.
+3. Runs FastQC-Rust and fasterp per read pair; fasterp only reports unless `--trim` is set.
+4. Runs Salmon per sample, with all lanes of a sample together.
+5. Imports the estimates with tximport, writes summaries and metrics, and builds the MultiQC report.
+6. Writes `pipeline_info/run_provenance.json` with the command, versions, reference identity and result checksums.
 
-4. Quantify:
+## Limits
 
-   ```bash
-   sns run --samplesheet samplesheet.csv --reference-dir reference/GRCh38_GENCODE/raw --outdir results
-   ```
-
-Run the same command again after an interruption or a change: only the steps whose inputs changed are repeated. See [Running sns](running.md) for the options and [Outputs](outputs.md) for the results.
-
-With the image, prefix each command with `apptainer exec sns.sif`.
+- Linux x86-64 is the only tested platform. macOS has not been built or tested.
+- Slurm support is [experimental](slurm-command.md) and has not been run on a real cluster.
+- The default tests use stub tools and synthetic reads. They cover execution, resume and report generation, not quantification accuracy.

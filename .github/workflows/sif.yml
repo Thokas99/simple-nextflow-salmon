@@ -21,7 +21,7 @@ jobs:
           apptainer-version: 1.6.1
       - uses: oras-project/setup-oras@ac735097e22fe643015b0d19645f7c9a69942128 # v2.0.4
         with:
-          version: 1.5.0
+          version: 1.4.0
       - name: Build SIF from apptainer/sns.def
         run: bash scripts/build_sif.sh "$RUNNER_TEMP/sns.sif"
       - name: Smoke test

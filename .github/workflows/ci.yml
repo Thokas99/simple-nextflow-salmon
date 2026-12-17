@@ -24,3 +24,9 @@ jobs:
         run: cargo clippy --all-targets --locked -- -D warnings
       - name: Test (stub tools)
         run: cargo test --locked
+      # The "Full usage" blocks in docs/*-command.md are generated; fail if they are stale.
+      - name: Docs --help blocks are current
+        run: |
+          cargo build --locked
+          scripts/gen-help.sh target/debug/sns
+          git diff --exit-code docs/

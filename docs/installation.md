@@ -12,19 +12,17 @@
 
 ## Apptainer image (recommended)
 
-The image holds `sns` and every tool above. Apptainer 1.6 or later is required.
-
-Build it from a checkout (about 700 MB; it needs network access to conda-forge, bioconda and crates.io):
-
-```bash
-bash scripts/build_sif.sh sns.sif
-apptainer exec sns.sif sns doctor
-```
-
-Release tags also publish the image to GHCR as an optional download, so you can skip the build:
+The image holds `sns` and every tool above. Apptainer 1.6 or later is required. Release tags publish it to GHCR:
 
 ```bash
 apptainer pull sns.sif oras://ghcr.io/thokas99/sns:0.7.0
+apptainer exec sns.sif sns doctor
+```
+
+To build it from a checkout instead (about 700 MB; it needs network access to conda-forge, bioconda and crates.io):
+
+```bash
+bash scripts/build_sif.sh sns.sif
 ```
 
 Apptainer mounts your home directory, `/tmp` and the current directory. Add `--bind /data` for FASTQs or references anywhere else.

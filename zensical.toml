@@ -4,29 +4,65 @@ site_description = "Paired-end bulk RNA-seq QC and Salmon quantification with th
 site_url = "https://thokas99.github.io/simple-nextflow-salmon/"
 repo_url = "https://github.com/Thokas99/simple-nextflow-salmon"
 repo_name = "Source on GitHub"
+edit_uri = "edit/main/docs/"
 exclude_docs = "/superpowers/"
 extra_css = ["stylesheets/site.css"]
 nav = [
-  { "Quick start" = "index.md" },
-  { "Installation" = "installation.md" },
-  { "FASTQs and samplesheets" = "inputs.md" },
-  { "Running sns" = "running.md" },
-  { "Reference cache" = "reference-cache.md" },
-  { "Outputs" = "outputs.md" },
-  { "Slurm (experimental)" = "slurm.md" },
-  { "Troubleshooting" = "troubleshooting.md" },
-  { "Release procedure" = "release.md" },
+  { "Getting started" = [
+    { "Welcome" = "index.md" },
+    { "Installation" = "installation.md" },
+    { "doctor" = "doctor-command.md" },
+    { "Quick start" = "quickstart.md" },
+  ] },
+  { "Commands" = [
+    { "samplesheet" = "samplesheet-command.md" },
+    { "index" = "index-command.md" },
+    { "run" = "run-command.md" },
+    { "slurm (experimental)" = "slurm-command.md" },
+  ] },
+  { "Guides" = [
+    { "FASTQs and samplesheets" = "inputs.md" },
+    { "Reference cache" = "reference-cache.md" },
+    { "Resume and provenance" = "resume.md" },
+    { "Outputs" = "outputs.md" },
+    { "Troubleshooting" = "troubleshooting.md" },
+  ] },
+  { "Project" = [
+    { "Release procedure" = "release.md" },
+  ] },
+  { "License" = "https://github.com/Thokas99/simple-nextflow-salmon/blob/main/LICENSE" },
 ]
 
 [project.theme]
-custom_dir = "docs/templates"
 font = false
-features = ["content.code.copy", "navigation.footer"]
+features = [
+  "content.action.edit",
+  "content.code.copy",
+  "navigation.footer",
+  "search.highlight",
+]
 
-[project.theme.palette]
+# Auto follows the operating system; the toggle cycles auto, light and dark.
+[[project.theme.palette]]
+media = "(prefers-color-scheme)"
+toggle.icon = "lucide/sun-moon"
+toggle.name = "Switch to light mode"
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: light)"
+scheme = "default"
+primary = "indigo"
+accent = "indigo"
+toggle.icon = "lucide/sun"
+toggle.name = "Switch to dark mode"
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: dark)"
 scheme = "slate"
 primary = "indigo"
 accent = "custom"
+toggle.icon = "lucide/moon"
+toggle.name = "Switch to system preference"
 
 [project.validation]
 invalid_links = true

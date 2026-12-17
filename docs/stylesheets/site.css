@@ -1,9 +1,32 @@
+/* sns brand: Petroleum #005F73, Lagoon #23989C, Salmon #FA6D63; dark only. */
 .md-source__fact--version {
   display: none;
 }
 
 [data-md-color-scheme="slate"] {
-  --md-typeset-a-color: #b6c2ff;
-  --md-accent-fg-color: #b6c2ff;
-  --md-accent-fg-color--transparent: #b6c2ff1a;
+  --md-hue: 192;
+  --md-default-bg-color: #0b1f25;
+  --md-default-fg-color: #e6eef0e6;
+  --md-default-fg-color--light: #e6eef0b3;
+  --md-default-fg-color--lighter: #e6eef066;
+  --md-default-fg-color--lightest: #e6eef01f;
+  --md-primary-fg-color: #013c46;
+  --md-primary-fg-color--light: #005f73;
+  --md-primary-fg-color--dark: #012b32;
+  --md-primary-bg-color: #ffffff;
+  --md-accent-fg-color: #fa6d63;
+  --md-accent-fg-color--transparent: #fa6d631a;
+  --md-typeset-a-color: #4fc3c6;
+  --md-typeset-color: #e6eef0;
+  --md-code-bg-color: #12303a;
+  --md-code-fg-color: #e6eef0;
+  --md-footer-bg-color: #012b32;
+  --md-footer-bg-color--dark: #011f24;
+  --md-typeset-table-color: #e6eef01f;
+}
+
+/* Brand mark in the header, a little larger than the theme default. */
+.md-header__button.md-logo img {
+  height: 1.8rem;
+  width: auto;
 }

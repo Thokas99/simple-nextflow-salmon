@@ -1,0 +1,39 @@
+name: SIF
+
+# Tags build, smoke test and push the SIF to GHCR. A manual run only builds and smoke tests.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+jobs:
+  # Optional download for users who do not want to build the SIF themselves:
+  #   apptainer pull sns.sif oras://ghcr.io/thokas99/sns:<version>
+  sif:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: eWaterCycle/setup-apptainer@3ba1aef9783e49fe2b1c16d1910eb8e0a2606e6c # v3.0.0
+        with:
+          apptainer-version: 1.6.1
+      - uses: oras-project/setup-oras@ac735097e22fe643015b0d19645f7c9a69942128 # v2.0.4
+        with:
+          version: 1.5.0
+      - name: Build SIF from apptainer/sns.def
+        run: bash scripts/build_sif.sh "$RUNNER_TEMP/sns.sif"
+      - name: Smoke test
+        run: apptainer exec "$RUNNER_TEMP/sns.sif" sns doctor
+      - name: Push SIF to GHCR
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          test "${GITHUB_REF_NAME}" = "v$(cat VERSION)"
+          echo "$GH_TOKEN" | oras login ghcr.io --username "${{ github.actor }}" --password-stdin
+          cd "$RUNNER_TEMP"
+          oras push "ghcr.io/thokas99/sns:$(cat "$GITHUB_WORKSPACE/VERSION")" \
+            --config /dev/null:application/vnd.sylabs.sif.config.v1+json \
+            sns.sif:application/vnd.sylabs.sif.layer.v1.sif

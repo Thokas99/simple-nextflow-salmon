@@ -6,20 +6,12 @@ on:
 
 permissions:
   contents: write
-  packages: write
 
 jobs:
   release:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v4
-        with:
-          distribution: temurin
-          java-version: '17'
-      - uses: nf-core/setup-nextflow@893c28b667aedeba26e37f296d260ccc5bc4d914 # v3.0.1
-        with:
-          version: '26.10.8'
       - name: Verify release declarations
         id: version
         run: |
@@ -27,42 +19,27 @@ jobs:
           echo "value=${version}" >> "$GITHUB_OUTPUT"
           test "${GITHUB_REF_NAME}" = "v${version}"
           grep -q "^version: [\"']\?${version}[\"']\?$" CITATION.cff
-          grep -q "version *= *'${version}'" nextflow.config
-          grep -q "container_image = 'ghcr.io/thokas99/simple-nextflow-salmon:${version}'" nextflow.config
-          grep -q "image.version=\"${version}\"" Containerfile
+          grep -q "^version = \"${version}\"$" Cargo.toml
+          grep -q "image.version ${version}$" apptainer/sns.def
           grep -q "^## \[${version}\]" CHANGELOG.md
           grep -q "v${version}" README.md
-      - name: Unit, validation, and syntax checks
+      - name: Install Rust 1.100.1
         run: |
-          python3 -m unittest discover -s tests -p 'test_*.py'
-          bash tests/test_validation.sh
-          nextflow config -profile apptainer,slurm,ci >/dev/null
-          NXF_SYNTAX_PARSER=v2 nextflow lint .
-      - name: Build pinned scientific image
-        run: docker build --pull --tag "ghcr.io/thokas99/simple-nextflow-salmon:${{ steps.version.outputs.value }}" --file Containerfile .
-      - name: Stub workflow in shared image
-        env:
-          SNS_TEST_PROFILE: docker,ci
-        run: bash tests/test_stub_workflow.sh
-      - name: Real workflow in shared image
-        env:
-          SNS_TEST_PROFILE: docker,ci
-        run: bash tests/test_real_workflow.sh
+          rustup toolchain install 1.100.1 --profile minimal --component rustfmt,clippy
+          rustup default 1.100.1
+      - name: Format, clippy and tests
+        run: |
+          cargo fmt --check
+          cargo clippy --all-targets --locked -- -D warnings
+          cargo test --locked
       - name: Build source artifact and notes
         run: |
           version=$(cat VERSION)
-          git archive --format=tar.gz --prefix="simple-nextflow-salmon-${version}/" \
-            -o "simple-nextflow-salmon-${version}.tar.gz" HEAD
+          git archive --format=tar.gz --prefix="sns-${version}/" \
+            -o "sns-${version}.tar.gz" HEAD
           awk -v version="$version" '$0 ~ "^## \\[" version "\\]" {show=1; next} /^## \[/ && show {exit} show' CHANGELOG.md > release-notes.md
-      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Publish validated image
-        run: docker push "ghcr.io/thokas99/simple-nextflow-salmon:${{ steps.version.outputs.value }}"
       - uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
         with:
           body_path: release-notes.md
-          files: simple-nextflow-salmon-*.tar.gz
+          files: sns-*.tar.gz
           generate_release_notes: true

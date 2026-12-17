@@ -1,0 +1,52 @@
+# Build from the repository root:  bash scripts/build_sif.sh sns.sif
+# Run:  apptainer exec sns.sif sns run ...
+# The version label must match VERSION; build_sif.sh checks that.
+# Every base is pinned by digest and every tool by an exact version (envs/salmon-rnaseq.yml, container-stage.sh).
+
+Bootstrap: docker
+From: rust@sha256:e8e9a26557403bec5a37ba8b0c3f57ec0992f984ade7dee820071ab418a86b85
+Stage: rust-tools
+
+%files
+    scripts/container-stage.sh /opt/sns-build/container-stage.sh
+    Cargo.toml /opt/sns-src/Cargo.toml
+    Cargo.lock /opt/sns-src/Cargo.lock
+    LICENSE /opt/sns-src/LICENSE
+    src /opt/sns-src/src
+    scripts/tximport_gene_summary.R /opt/sns-src/scripts/tximport_gene_summary.R
+    scripts/estimated_count_summary.R /opt/sns-src/scripts/estimated_count_summary.R
+    conf/multiqc_config.yml /opt/sns-src/conf/multiqc_config.yml
+
+%post
+    sh /opt/sns-build/container-stage.sh rust -o APT::Sandbox::User=root
+
+Bootstrap: docker
+From: condaforge/miniforge3@sha256:3a0d9b6b5d8b9059aca9b82ee7660b5f558b71fe764b94dea294549e88287bcf
+Stage: env
+
+%files
+    scripts/container-stage.sh /opt/sns-build/container-stage.sh
+    envs/salmon-rnaseq.yml /opt/sns-build/environment.yml
+
+%files from rust-tools
+    /opt/sns-artifacts /opt/sns-artifacts
+
+%post
+    sh /opt/sns-build/container-stage.sh env
+
+Bootstrap: docker
+From: debian@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
+Stage: runtime
+
+%files from env
+    /opt/sns /opt/sns
+
+%environment
+    export PATH="/opt/sns/bin:$PATH"
+    # The slim image has no locales; without this the host LANG makes R print warnings.
+    export LC_ALL=C.UTF-8
+
+%labels
+    org.opencontainers.image.source https://github.com/Thokas99/simple-nextflow-salmon
+    org.opencontainers.image.version 0.6.1
+    org.opencontainers.image.description sns 0.7.0: paired-end bulk RNA-seq quantification with Salmon, and its tools

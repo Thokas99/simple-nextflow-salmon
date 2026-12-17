@@ -1,7 +1,8 @@
 cff-version: 1.2.0
-message: "If you use this workflow, please cite the software it orchestrates and this repository."
-title: "simple-nextflow-salmon"
-version: "0.6.1"
+message: "If you use sns, please cite the software it orchestrates and this repository."
+title: "sns: paired-end bulk RNA-seq quantification with Salmon"
+version: "0.7.0"
+date-released: 2026-12-17
 authors:
   - name: "Thokas99"
 repository-code: "https://github.com/Thokas99/simple-nextflow-salmon"

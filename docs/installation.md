@@ -1,49 +1,52 @@
 # Installation
 
-Install Java 17+, Nextflow `>=26.10.8`, and a container runtime. Apptainer is recommended for local and HPC use; Docker is also supported. Java and Nextflow stay on the host.
+`sns` is one binary. It runs Salmon, FastQC-Rust, fasterp, MultiQC and Rscript (with tximport and data.table), which must be on `PATH` or named with `--salmon`, `--fastqc`, `--fasterp`, `--multiqc` and `--rscript`. Two routes provide all of them at pinned versions. Use `sns doctor` to check either.
 
-## Apptainer (recommended)
+| Tool | Version |
+| --- | --- |
+| Salmon | 2.13.0 |
+| FastQC-Rust | 1.1.1 |
+| fasterp | 0.4.0 |
+| MultiQC | 1.35 |
+| R, data.table, tximport | 4.6.2, 1.18.6.1, 1.42.0 |
 
-```bash
-NXF_ANSI_LOG=0 nextflow run Thokas99/simple-nextflow-salmon \
-  -r v0.6.1 -profile apptainer \
-  --fastq_dir /data/fastqs --reference_dir /data/reference/raw --outdir results
-```
+## Apptainer image (recommended)
 
-Nextflow pulls the `ghcr.io/thokas99/simple-nextflow-salmon:0.6.1` OCI image and caches it through Apptainer. For an unreleased checkout, [build a local SIF](#dependency-image).
+The image holds `sns` and every tool above. Apptainer 1.6 or later is required.
 
-## Docker
-
-```bash
-NXF_ANSI_LOG=0 nextflow run Thokas99/simple-nextflow-salmon \
-  -r v0.6.1 -profile docker \
-  --fastq_dir /data/fastqs --reference_dir /data/reference/raw --outdir results
-```
-
-Docker uses the same image and tag.
-
-## Slurm
-
-Install Nextflow and Apptainer on the launch host and use a shared Apptainer cache visible to compute nodes:
+Build it from a checkout (about 700 MB; it needs network access to conda-forge, bioconda and crates.io):
 
 ```bash
-NXF_ANSI_LOG=0 nextflow run . -profile apptainer,slurm \
-  --samplesheet samplesheet.csv --reference_dir /data/reference/raw --outdir results
+bash scripts/build_sif.sh sns.sif
+apptainer exec sns.sif sns doctor
 ```
 
-## Dependency image
-
-Docker and native Apptainer builds use the base image digests from [`Containerfile`](https://github.com/Thokas99/simple-nextflow-salmon/blob/main/Containerfile), the same build steps, and the same pinned scientific dependencies. `envs/salmon-rnaseq.yml` is a build input, not a runtime Conda profile. GitHub Actions builds and tests the Docker image before publishing it.
-
-From the checkout, build a local image with Apptainer 1.6 or later. If you already have the SIF at the path shown, skip the build command. To rebuild, set `image` to a new path first:
+Release tags also publish the image to GHCR as an optional download, so you can skip the build:
 
 ```bash
-image="$PWD/work/containers/sns-0.6.1.sif"
-bash scripts/build_sif.sh "$image"
-SNS_TEST_PROFILE=apptainer,ci SNS_TEST_IMAGE="$image" bash tests/test_stub_workflow.sh
-SNS_TEST_PROFILE=apptainer,ci SNS_TEST_IMAGE="$image" bash tests/test_real_workflow.sh
-nextflow run . -profile apptainer --container_image "$image" \
-  --samplesheet samplesheet.csv --reference_dir /data/reference/raw
+apptainer pull sns.sif oras://ghcr.io/thokas99/sns:0.7.0
 ```
 
-The builder refuses to replace an existing image. Use a new path when rebuilding.
+Apptainer mounts your home directory, `/tmp` and the current directory. Add `--bind /data` for FASTQs or references anywhere else.
+
+```bash
+apptainer exec --bind /data sns.sif sns run --samplesheet samplesheet.csv --outdir results
+```
+
+The recipe is [`apptainer/sns.def`](https://github.com/Thokas99/simple-nextflow-salmon/blob/main/apptainer/sns.def). It pins its base images by digest and every tool by exact version, and builds `sns` from the same checkout with `cargo install --locked`.
+
+## pixi
+
+[pixi](https://pixi.sh) installs the locked scientific environment (`pixi.toml`, `pixi.lock`, linux-64):
+
+```bash
+pixi install --locked
+pixi run install-tools      # tximport 1.42.0, FastQC-Rust, fasterp and sns
+pixi run sns doctor
+```
+
+Bioconda ships tximport 1.38.2 only, so `install-tools` installs 1.42.0 from the Bioconductor tarball after checking its SHA-256. The Rust tools are compiled in a separate `build` environment (Rust, CMake, a C/C++ compiler) and installed into the default one, so the default environment holds only the scientific pins.
+
+## Resources
+
+The full-human `salmon index` was built with 32 GB of memory in v0.6, and `sns doctor` warns below 32 GiB. Quantification needs far less. To build `sns` yourself, run `cargo build --release`; the scientific tools must still be installed.

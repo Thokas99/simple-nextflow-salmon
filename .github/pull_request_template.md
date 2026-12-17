@@ -4,13 +4,13 @@
 
 ## Validation
 
-- [ ] Python unit tests
-- [ ] Samplesheet validation tests
-- [ ] Stub workflow
-- [ ] Real miniature workflow, or reason delegated to CI
-- [ ] `NXF_SYNTAX_PARSER=v2 nextflow lint .`
+- [ ] `cargo fmt --check`
+- [ ] `cargo clippy --all-targets -- -D warnings`
+- [ ] `cargo test`
+- [ ] Real tools on the synthetic fixture (`SNS_REAL_TOOLS`), or reason delegated to CI
+- [ ] Image built and `sns doctor` passes in it, if the recipe or the environment changed
 - [ ] `git diff --check`
 
 ## Compatibility
 
-<!-- Parameters, outputs, reference cache, or scientific defaults affected? -->
+<!-- Options, outputs, reference cache keys, or scientific defaults affected? -->

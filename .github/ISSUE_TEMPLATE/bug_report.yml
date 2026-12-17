@@ -12,8 +12,8 @@ body:
     attributes: {label: SnS version or Git revision}
     validations: {required: true}
   - type: input
-    id: nextflow
-    attributes: {label: Nextflow version and profile}
+    id: environment
+    attributes: {label: How sns was installed, description: "Apptainer image (give the SIF version) or pixi, and the output of `sns doctor`."}
     validations: {required: true}
   - type: textarea
     id: command
@@ -21,5 +21,5 @@ body:
     validations: {required: true}
   - type: textarea
     id: logs
-    attributes: {label: Relevant error, description: Include the failing process and `.command.err`; do not upload sensitive data.}
+    attributes: {label: Relevant error, description: Include the failing step and its log under `.sns/logs/`; do not upload sensitive data.}
     validations: {required: true}

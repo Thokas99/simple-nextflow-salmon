@@ -1,23 +1,27 @@
-# Run paired-end RNA-seq
+# Quick start
 
-`simple-nextflow-salmon` checks read quality, quantifies transcripts with Salmon, and summarizes estimates at gene level with tximport. It does not test for differential expression.
+`sns` runs paired-end bulk RNA-seq quantification: read QC with FastQC-Rust and fasterp, optional adapter trimming, Salmon, gene-level tximport estimates, count summaries and a MultiQC report. It does not test for differential expression.
 
-Install **Java 17+**, **Nextflow 26.10.8+**, and **Apptainer** on the launch host. From the directory containing your samplesheet, run:
+1. [Install the tools](installation.md) with the Apptainer image or pixi, and check them:
 
-```bash
-nextflow run Thokas99/simple-nextflow-salmon \
-  -r v0.6.1 -profile apptainer \
-  --samplesheet samplesheet.csv \
-  --reference_dir /data/reference/raw \
-  --outdir results
-```
+   ```bash
+   sns doctor
+   ```
 
-Point `--reference_dir` at the [required GENCODE files](reference-cache.md#reference-files), or add `--download_reference true` to fetch missing files. For an input check before quantification, add `--validate_only true` and use a separate output directory. Review the resolved samplesheet before the full run.
+2. Describe the reads in a [samplesheet](inputs.md), or let `sns` discover them with `--fastq-dir`.
 
-## Run and interpret
+3. Build the Salmon index once. `--download` fetches the GENCODE 50 / GRCh38.p14 files and checks them against GENCODE's `MD5SUMS`:
 
-1. [Prepare paired FASTQs](inputs.md). Give all technical lanes from the same biological sample the same sample ID.
-2. [Choose a runtime](installation.md). Use Apptainer or Docker locally, or [run on Slurm](hpc-apptainer.md).
-3. [Review the results](outputs.md). Start with MultiQC and retain the tximport RDS, resolved samplesheet, and run metadata.
+   ```bash
+   sns index --reference-dir reference/GRCh38_GENCODE/raw --download
+   ```
 
-[Release notes](https://github.com/Thokas99/simple-nextflow-salmon/releases)
+4. Quantify:
+
+   ```bash
+   sns run --samplesheet samplesheet.csv --reference-dir reference/GRCh38_GENCODE/raw --outdir results
+   ```
+
+Run the same command again after an interruption or a change: only the steps whose inputs changed are repeated. See [Running sns](running.md) for the options and [Outputs](outputs.md) for the results.
+
+With the image, prefix each command with `apptainer exec sns.sif`.

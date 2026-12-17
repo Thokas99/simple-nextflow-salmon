@@ -1,0 +1,4 @@
+sample,fastq_1,fastq_2
+S1,tests/fixtures/sim/fastq/S1_lane2_R1.fastq.gz,tests/fixtures/sim/fastq/S1_lane2_R2.fastq.gz
+S1,tests/fixtures/sim/fastq/S1_lane1_R1.fastq.gz,tests/fixtures/sim/fastq/S1_lane1_R2.fastq.gz
+S2,tests/fixtures/sim/fastq/S2_R1.fastq.gz,tests/fixtures/sim/fastq/S2_R2.fastq.gz

@@ -1,14 +1,12 @@
-title: simple-nextflow-salmon report
+title: sns report
 module_order:
   - fastqc
   - fastp
-  - seqkit
   - salmon
   - custom_content
 run_modules:
   - fastqc
   - fastp
-  - seqkit
   - salmon
   - custom_content
 data_dir_name: multiqc_data

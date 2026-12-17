@@ -1,0 +1,35 @@
+{
+  "id": "sns_rna_qc",
+  "section_name": "Pipeline RNA QC",
+  "plot_type": "generalstats",
+  "headers": [
+    {
+      "estimated_library": {
+        "title": "Estimated library",
+        "description": "Sum of tximport estimated counts",
+        "format": "{:,.3f}"
+      }
+    },
+    {
+      "detected_genes": {
+        "title": "Detected genes",
+        "description": "Genes with estimated count greater than zero",
+        "format": "{:,.0f}"
+      }
+    }
+  ],
+  "data": {
+    "a": {
+      "estimated_library": 21.0,
+      "detected_genes": 5
+    },
+    "b": {
+      "estimated_library": 10.5,
+      "detected_genes": 3
+    },
+    "c": {
+      "estimated_library": 1000.0,
+      "detected_genes": 0
+    }
+  }
+}

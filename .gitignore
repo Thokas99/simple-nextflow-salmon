@@ -1,6 +1,4 @@
-# Nextflow state, outputs, and local container images.
-.nextflow*
-/work/
+# Run outputs and local container images.
 /results/
 /new_results/
 *.sif
@@ -45,3 +43,7 @@ data/
 *.fastq
 *.fastq.gz
 !/tests/fixtures/fastqs/*.fastq
+!/tests/fixtures/sim/fastq/*.fastq.gz
+
+# Rust build output.
+/target/

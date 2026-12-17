@@ -48,5 +48,5 @@ Stage: runtime
 
 %labels
     org.opencontainers.image.source https://github.com/Thokas99/simple-nextflow-salmon
-    org.opencontainers.image.version 0.6.1
+    org.opencontainers.image.version 0.7.0
     org.opencontainers.image.description sns 0.7.0: paired-end bulk RNA-seq quantification with Salmon, and its tools

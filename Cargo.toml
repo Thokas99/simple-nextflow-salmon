@@ -1,6 +1,6 @@
 [package]
 name = "sns"
-version = "0.6.1"
+version = "0.7.0"
 edition = "2024"
 description = "simpleaf-style orchestrator for paired-end bulk RNA-seq with Salmon"
 license = "MIT"

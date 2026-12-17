@@ -4,6 +4,82 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-17
+
+`sns`, a Rust command-line tool, replaces the Nextflow workflow. The scientific defaults are unchanged (GENCODE 50 / GRCh38.p14 full-decoy Salmon index with k = 31, Salmon 2.13.0 with `--deterministic --seqBias --gcBias`, tximport 1.42.0 with `countsFromAbundance = "no"`), but the interface, the output layout and the image are not compatible with v0.6.x. Results were not compared against v0.6.1.
+
+### Added
+
+- Add the `sns` commands `samplesheet`, `index`, `run`, `doctor`, `quant`, `aggregate` and `slurm`.
+- Add step-level resume to `sns run`. Each step writes a done marker holding a hash of its tool versions, parameters and inputs, and is skipped when it matches. `--force` reruns everything.
+- Add run provenance: `pipeline_info/run_provenance.json` records the command, parameters, tool and R package versions, reference identity, which steps ran, and the SHA-256 of the result files.
+- Add `sns doctor`, which reports tool versions, cores, memory, open-file limits and the execution environment. It warns when the memory is below 32 GB or the open-files soft limit is below 2048, the value simpleaf recommends for the index build.
+- Add an immutable, content-addressed full-decoy Salmon index cache that is validated against what Salmon 2.13.0 writes. Salmon's output is kept in `salmon_index.log` inside the cache entry.
+- Add a pixi environment (`pixi.toml`, `pixi.lock`) with the same pins as the image, and a task that installs tximport 1.42.0, FastQC-Rust, fasterp and `sns`.
+- Add the experimental `sns quant`, `sns aggregate` and `sns slurm` for per-sample Slurm arrays.
+- Add the Apptainer recipe `apptainer/sns.def`, and a `SIF` workflow that builds the image, runs `sns doctor` in it, and pushes it to GHCR as `ghcr.io/thokas99/sns:<version>` on release tags only. The workflow can also be started by hand, and then pushes nothing.
+- Add `rustfmt.toml` and format the crate.
+
+### Changed
+
+- Replace the Nextflow workflow, its parameters and its profiles with command-line options (see "Migrating from 0.6.x"). Java and Nextflow are no longer required.
+- Replace the Python scripts for samplesheets, reference download and Salmon metrics with native Rust ports. The R scripts are kept and embedded in the binary.
+- Make `apptainer/sns.def` the only image recipe. It builds `sns` and the tools in a conda stage and copies only `/opt/sns` into a slim Debian 13 image (about 695 MB against 980 MB for the v0.6 image). `scripts/build_sif.sh` now only checks the recipe version against `VERSION` and builds it.
+- Move the output layout (see "Migrating from 0.6.x").
+- Update CI to run `cargo fmt --check`, clippy with warnings denied and `cargo test --locked`. The release workflow checks `VERSION`, `Cargo.toml`, `CITATION.cff`, the image label, this changelog and the README, then publishes a source archive.
+- Pin every tool to its latest release as an exact version in the image recipe and in `pixi.lock`.
+
+### Removed
+
+- Remove SeqKit from the image and from the MultiQC report. FastQC-Rust and fasterp remain.
+- Remove the Docker image and `Containerfile`, the Docker publication of the image, the Nextflow modules, configuration and schema, the Nextflow smoke tests, and the Python scripts and their tests.
+- Remove `--validate_only`: validation runs first in `sns run` and stops before any tool starts.
+- Remove Nextflow's execution report, timeline, trace and DAG, and per-process CPU and memory options.
+
+### Fixed
+
+- Send the output of `salmon index` to a log file in the cache entry instead of the terminal, as for the other steps. A failed build keeps the log beside the cache entries and prints its last lines.
+- Write the SHA-256 memo of the reference files through a uniquely named temporary file and rename it into place, so concurrent runs sharing a cache cannot collide.
+
+### Known limitations
+
+- Slurm support (`sns slurm`, `quant`, `aggregate`) is experimental and has not been run on a real cluster. `$LOCALSCRATCH` is added to `APPTAINER_BIND` but this was never run inside Apptainer; `#SBATCH` paths must not contain spaces; the memory and time defaults are not measured.
+- Results were not compared against v0.6.1.
+- The pixi environment is linux-64 only.
+
+### Migrating from 0.6.x
+
+Resume is automatic: there is no `-resume`; `--force` ignores the done markers. Run `sns` on the host with the tools on `PATH`, or inside the image with `apptainer exec sns.sif sns run ...`. `-profile apptainer,slurm` corresponds to `sns slurm --sif sns.sif` (experimental).
+
+| 0.6.x (Nextflow) | 0.7.0 (`sns`) |
+| --- | --- |
+| `--samplesheet`, `--fastq_dir`, `--fastq_naming`, `--outdir` | `--samplesheet`, `--fastq-dir`, `--fastq-naming`, `--outdir` |
+| `--reference_dir`, `--reference_cache_dir` | `--reference-dir`, `--cache-dir` |
+| `--gencode_release`, `--genome_patch`, `--salmon_k`, `--lib_type` | `--gencode-release`, `--genome-patch`, `--salmon-k` (`-k`), `--lib-type` |
+| `--trim true` | `--trim` |
+| `--download_reference true` | `--download` |
+| `--validate_only true` | none; validation runs first |
+| `--refresh_reference true` | none; the cache is content-addressed, so changed inputs give a new entry |
+| `--container_image` | none; run inside the image, or pass `--sif` to `sns slurm` |
+| `-resume` | automatic; `--force` reruns everything |
+| `--<process>_cpus` | `--threads` (`-t`), one budget for all steps |
+| `--<process>_memory` | none; `sns slurm` has `--index-mem`, `--quant-mem` and `--aggregate-mem` |
+| `-profile docker`, `-profile apptainer` | none; run the image with Apptainer |
+| `--help`, `--version` | `-h`, `-V` |
+
+| 0.6.x output | 0.7.0 output |
+| --- | --- |
+| `qc/fastqc/*_fastqc.{html,zip}` | `qc/fastqc/<sample>_<R1 stem>/` |
+| `qc/fasterp/*_fasterp_fastp.{json,html}` | `qc/fasterp/<sample>_<R1 stem>/` |
+| `qc/seqkit/` | removed |
+| `qc/salmon_metrics.tsv`, `qc/pipeline_rna_qc_mqc.json` | `qc/metrics/` |
+| `pipeline_info/resolved_samplesheet.csv` | `pipeline_info/samplesheet.normalized.csv` |
+| `pipeline_info/run_provenance.json`, `software_versions.tsv` | same paths |
+| `pipeline_info/run_provenance.tsv`, `resolved_samplesheet.json` | removed |
+| `pipeline_info/execution_{report,timeline,trace}`, `pipeline_dag.html` | removed |
+| `salmon/<sample>/`, `tximport/`, `summary/`, `qc/multiqc/` | same paths |
+| none | `.sns/` (done markers, tool logs; not results) |
+
 ## [0.6.1]
 
 Changes since `v0.5.0`, including the unpublished `0.6.0` work.
@@ -103,7 +179,8 @@ Changes since `v0.5.0`, including the unpublished `0.6.0` work.
 - Scientific defaults remain Salmon 2.3.4, automatic library detection, `--deterministic`, `--seqBias`, `--gcBias`, and `countsFromAbundance = "no"`.
 - Use `--lanes-as-samples` only to preserve the pre-0.3 generator behavior for detected lanes.
 
-[Unreleased]: https://github.com/Thokas99/simple-nextflow-salmon/compare/v0.6.1...HEAD
+[Unreleased]: https://github.com/Thokas99/simple-nextflow-salmon/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/Thokas99/simple-nextflow-salmon/compare/v0.6.1...v0.7.0
 [0.6.1]: https://github.com/Thokas99/simple-nextflow-salmon/compare/v0.5.0...v0.6.1
 [0.5.0]: https://github.com/Thokas99/simple-nextflow-salmon/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/Thokas99/simple-nextflow-salmon/compare/v0.3.1...v0.4.0

@@ -1,22 +1,24 @@
 # Contributing
 
-Keep changes within SnS's paired-end bulk RNA-seq quantification scope and preserve its scientific defaults unless a change is justified and documented.
+Keep changes within `sns`'s paired-end bulk RNA-seq quantification scope and preserve its scientific defaults unless a change is justified and documented.
 
 1. Branch from `main` and make a focused change.
 2. Update tests and user-facing documentation with behavior changes.
 3. Run:
 
    ```bash
-   python3 -m unittest discover -s tests -p 'test_*.py'
-   bash tests/test_validation.sh
-   NXF_SYNTAX_PARSER=v2 nextflow lint .
+   cargo fmt --check
+   cargo clippy --all-targets -- -D warnings
+   cargo test
    git diff --check
    ```
 
-4. Validate the container: use the [native Apptainer build and smoke commands](docs/installation.md#dependency-image) locally, or build the OCI image with `docker build -t "ghcr.io/thokas99/simple-nextflow-salmon:$(cat VERSION)" -f Containerfile .` and run the two smoke tests with `SNS_TEST_PROFILE=docker,ci`. CI runs the Docker build and both smoke tests on pull requests.
+   `cargo test` uses stub tools. To run the real tools on the synthetic fixture, build the image (below), put wrappers that call `apptainer exec sns.sif <tool>` in a directory, and run `SNS_REAL_TOOLS=<that directory> cargo test --test real_tools`. Or use `pixi run install-tools` and `SNS_REAL_TOOLS=$PWD/.pixi/envs/default/bin`.
+
+4. Validate the image when you change `apptainer/sns.def`, `envs/salmon-rnaseq.yml` or `scripts/container-stage.sh`: `bash scripts/build_sif.sh sns.sif`, then `apptainer exec sns.sif sns doctor`. The `SIF` workflow can also be run by hand from the Actions tab; it pushes only on a version tag.
 5. Open a pull request and describe compatibility and scientific effects.
 
-Do not commit biological data, credentials, absolute local paths, work directories, or generated results.
+Do not commit biological data, credentials, absolute local paths, work directories or generated results.
 
 ## Documentation
 

@@ -1,6 +1,6 @@
 [project]
-site_name = "simple-nextflow-salmon"
-site_description = "Run paired-end bulk RNA-seq QC and Salmon quantification with Nextflow."
+site_name = "sns"
+site_description = "Paired-end bulk RNA-seq QC and Salmon quantification with the sns command-line tool."
 site_url = "https://thokas99.github.io/simple-nextflow-salmon/"
 repo_url = "https://github.com/Thokas99/simple-nextflow-salmon"
 repo_name = "Source on GitHub"
@@ -10,10 +10,10 @@ nav = [
   { "Quick start" = "index.md" },
   { "Installation" = "installation.md" },
   { "FASTQs and samplesheets" = "inputs.md" },
-  { "Local and Slurm runs" = "local-execution.md" },
-  { "Apptainer on HPC" = "hpc-apptainer.md" },
+  { "Running sns" = "running.md" },
   { "Reference cache" = "reference-cache.md" },
   { "Outputs" = "outputs.md" },
+  { "Slurm (experimental)" = "slurm.md" },
   { "Troubleshooting" = "troubleshooting.md" },
   { "Release procedure" = "release.md" },
 ]

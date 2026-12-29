@@ -153,13 +153,13 @@ fn preflight_pair(r1: &Path, r2: &Path) -> Vec<String> {
 }
 
 /// Shared tail of `validate` and `discover`: preflight, then sort and group by sample.
-fn finalize(mut rows: Vec<Row>, mut errors: Vec<String>) -> Result<Sheet> {
+fn finalize(mut rows: Vec<Row>, mut errors: Vec<String>, only: Option<&str>) -> Result<Sheet> {
     if rows.is_empty() {
         errors.push("samplesheet has no data rows".into());
     }
     let mut checked = HashSet::new();
     for row in &rows {
-        if !checked.insert((row.fastq_1.clone(), row.fastq_2.clone())) {
+        if only.is_some_and(|sample| sample != row.sample) || !checked.insert((row.fastq_1.clone(), row.fastq_2.clone())) {
             continue;
         }
         if readable_file(&row.fastq_1) && readable_file(&row.fastq_2) {
@@ -191,6 +191,15 @@ fn finalize(mut rows: Vec<Row>, mut errors: Vec<String>) -> Result<Sheet> {
 /// Validate a `sample,fastq_1,fastq_2` CSV; relative FASTQ paths resolve against `launch_dir`.
 /// Every problem found is reported together.
 pub fn validate(path: &Path, launch_dir: &Path) -> Result<Sheet> {
+    validate_inner(path, launch_dir, None)
+}
+
+/// Validate the full sheet structure while preflighting only the selected sample's FASTQs.
+pub fn validate_sample(path: &Path, launch_dir: &Path, sample: &str) -> Result<Sheet> {
+    validate_inner(path, launch_dir, Some(sample))
+}
+
+fn validate_inner(path: &Path, launch_dir: &Path, only: Option<&str>) -> Result<Sheet> {
     let read_error = |e: &dyn std::fmt::Display| anyhow!("cannot read samplesheet '{}': {e}", path.display());
     let text = fs::read_to_string(path).map_err(|e| read_error(&e))?;
     let mut reader = csv::ReaderBuilder::new().flexible(true).from_reader(text.as_bytes());
@@ -286,11 +295,20 @@ pub fn validate(path: &Path, launch_dir: &Path) -> Result<Sheet> {
         }
         rows.push(Row { sample: sample.clone(), fastq_1: r1, fastq_2: r2 });
     }
-    finalize(rows, errors)
+    finalize(rows, errors, only)
 }
 
 /// Discover FASTQ pairs below `dir` and return them as a validated sheet.
 pub fn discover(dir: &Path, naming: Naming) -> Result<Sheet> {
+    discover_inner(dir, naming, None)
+}
+
+/// Discover FASTQ pairs below `dir` and preflight only the selected sample.
+pub fn discover_sample(dir: &Path, naming: Naming, sample: &str) -> Result<Sheet> {
+    discover_inner(dir, naming, Some(sample))
+}
+
+fn discover_inner(dir: &Path, naming: Naming, only: Option<&str>) -> Result<Sheet> {
     if !dir.is_dir() {
         bail!("FASTQ directory does not exist: {}", dir.display());
     }
@@ -298,5 +316,5 @@ pub fn discover(dir: &Path, naming: Naming) -> Result<Sheet> {
     if parsed.is_empty() {
         bail!("no FASTQ files found under: {}", dir.display());
     }
-    finalize(build_rows(&parsed, false)?, Vec::new())
+    finalize(build_rows(&parsed, false)?, Vec::new(), only)
 }

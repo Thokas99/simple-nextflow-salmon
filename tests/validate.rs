@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use common::write_fastq;
 use sns::samplesheet::{Naming, write_csv};
-use sns::validate::{discover, validate};
+use sns::validate::{discover, discover_sample, validate, validate_sample};
 use tempfile::{TempDir, tempdir};
 
 struct Fixture {
@@ -104,6 +104,25 @@ fn rejects_malformed_first_fastq_record() {
 }
 
 #[test]
+fn validate_sample_preflights_only_selected_sample() {
+    let f = fixture();
+    fs::write(f.root.join("malformed.fastq"), "not-a-header\nACGT\n+\nIIII\n").unwrap();
+    let path = sheet(&f.root, &HEADER, &[["A", "A,R1.fastq", "A,R2.fastq"], ["B", "malformed.fastq", "B_R2.fastq.gz"]]);
+
+    assert_eq!(validate_sample(&path, &f.root, "A").unwrap().biological_samples(), 2);
+    assert!(message(validate_sample(&path, &f.root, "B")).contains("header must start"));
+}
+
+#[test]
+fn validate_sample_still_rejects_structural_errors_elsewhere() {
+    let f = fixture();
+    let path = f.root.join("samples.csv");
+    fs::write(&path, "sample,fastq_1,fastq_2\nA,A,R1.fastq,A,R2.fastq\n").unwrap();
+    let error = message(validate_sample(&path, &f.root, "A"));
+    assert!(error.contains("too many fields"), "{error}");
+}
+
+#[test]
 fn rejects_mismatched_first_mate_ids() {
     let f = fixture();
     write_fastq(&f.root.join("different.fastq"), "other/2");
@@ -166,6 +185,18 @@ fn strict_csv_rejects_what_python_strict_rejects() {
         let message = message(validate(&path, &f.root));
         assert!(message.contains("CSV parse error near row 3"), "{bad:?}: {message}");
     }
+}
+
+#[test]
+fn discover_sample_preflights_only_selected_sample() {
+    let f = fixture();
+    let dir = f.root.join("discover");
+    write_fastq(&dir.join("A_R1.fastq"), "A/1");
+    write_fastq(&dir.join("A_R2.fastq"), "A/2");
+    fs::write(dir.join("B_R1.fastq"), "not-a-header\nACGT\n+\nIIII\n").unwrap();
+    write_fastq(&dir.join("B_R2.fastq"), "B/2");
+    assert_eq!(discover_sample(&dir, Naming::Simple, "A").unwrap().biological_samples(), 2);
+    assert!(message(discover_sample(&dir, Naming::Simple, "B")).contains("header must start"));
 }
 
 #[test]

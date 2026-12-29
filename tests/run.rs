@@ -176,20 +176,59 @@ impl World {
     fn count(&self, prefix: &str) -> usize {
         self.calls().iter().filter(|c| c.starts_with(prefix)).count()
     }
+
+    fn full_reference_key(&self) -> String {
+        fs::read_dir(self.root.join("derived"))
+            .unwrap()
+            .filter_map(Result::ok)
+            .find(|entry| entry.path().join("reference_manifest.json").is_file())
+            .unwrap()
+            .file_name()
+            .into_string()
+            .unwrap()
+    }
+
+    fn rewrite_salmon_marker_index(&self, sample: &str, key: &str, rehash: bool) {
+        let path = self.out().join(".sns/steps").join(format!("salmon__{sample}.json"));
+        let mut marker: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        let step = marker["step"].as_str().unwrap().to_string();
+        let mut inputs: Vec<String> = marker["inputs"].as_array().unwrap().iter().map(|value| value.as_str().unwrap().to_string()).collect();
+        inputs[3] = key.to_string();
+        marker["inputs"] = serde_json::json!(inputs);
+        if rehash {
+            marker["hash"] = serde_json::json!(step_hash(&step, &inputs));
+        }
+        fs::write(path, serde_json::to_vec_pretty(&marker).unwrap()).unwrap();
+    }
+
+    fn legacy_salmon_markers(&self) {
+        let key = self.full_reference_key();
+        for sample in ["A", "B"] {
+            self.rewrite_salmon_marker_index(sample, &key, true);
+        }
+    }
 }
 
-/// `(ran, skipped)` step names from the CLI's report.
+/// `(finished, skipped)` step names from the CLI's progress events.
 fn steps(output: &Output) -> (Vec<String>, Vec<String>) {
-    let (mut ran, mut skipped) = (Vec::new(), Vec::new());
+    let (mut finished, mut skipped) = (Vec::new(), Vec::new());
     for line in String::from_utf8_lossy(&output.stderr).lines() {
-        let fields: Vec<&str> = line.split_whitespace().collect();
-        match fields.as_slice() {
-            ["ran", step] => ran.push(step.to_string()),
-            ["skipped", step] => skipped.push(step.to_string()),
+        let Some((state, step)) = line.split_once(": ") else { continue };
+        match state {
+            "Finished" => finished.push(step.to_string()),
+            "Skipped" => skipped.push(step.to_string()),
             _ => {}
         }
     }
-    (ran, skipped)
+    (finished, skipped)
+}
+
+fn event(output: &Output, state: &str, step: &str) -> usize {
+    let expected = format!("{state}: {step}");
+    String::from_utf8_lossy(&output.stderr)
+        .lines()
+        .position(|line| line == expected.as_str())
+        .unwrap_or_else(|| panic!("missing event '{expected}':\n{}", String::from_utf8_lossy(&output.stderr)))
 }
 
 fn ok(output: &Output) {
@@ -205,6 +244,11 @@ fn names(list: &[&str]) -> Vec<String> {
     sorted(list.iter().map(|s| s.to_string()).collect())
 }
 
+fn step_hash(step: &str, inputs: &[String]) -> String {
+    use sha2::{Digest, Sha256};
+    Sha256::digest(format!("{step}\0{}", inputs.join("\0"))).iter().map(|b| format!("{b:02x}")).collect()
+}
+
 const AGGREGATES: [&str; 4] = ["qc/metrics", "qc/multiqc", "summary", "tximport"];
 
 #[test]
@@ -212,6 +256,8 @@ fn runs_every_step_then_skips_everything_on_rerun() {
     let world = World::new();
     let first = world.sns(&[], &[]);
     ok(&first);
+    assert!(first.stdout.is_empty(), "progress belongs on stderr");
+    assert!(event(&first, "Running", "tximport") < event(&first, "Finished", "tximport"));
     let (ran, skipped) = steps(&first);
     assert_eq!((ran.len(), skipped.len()), (12, 0), "3 fastqc + 3 fasterp + 2 salmon + 4 aggregates");
 
@@ -249,13 +295,89 @@ fn runs_every_step_then_skips_everything_on_rerun() {
     ok(&second);
     let (ran, skipped) = steps(&second);
     assert_eq!((ran.len(), skipped.len()), (0, 12));
+    assert!(second.stdout.is_empty(), "progress belongs on stderr");
+    let _ = event(&second, "Skipped", "salmon/A");
     assert_eq!(world.calls().len(), before, "a full skip must not run any tool");
+}
+
+#[test]
+fn accepts_legacy_salmon_markers_for_an_exact_reference() {
+    let world = World::new();
+    ok(&world.sns(&[], &[]));
+    world.legacy_salmon_markers();
+    let before = world.calls();
+
+    let output = world.sns(&[], &[]);
+    ok(&output);
+    let (ran, skipped) = steps(&output);
+    assert_eq!(
+        (sorted(ran), sorted(skipped)),
+        (
+            names(&AGGREGATES),
+            names(&[
+                "qc/fastqc/A_A_lane1_R1",
+                "qc/fastqc/A_A_lane2_R1",
+                "qc/fastqc/B_B_R1",
+                "qc/fasterp/A_A_lane1_R1",
+                "qc/fasterp/A_A_lane2_R1",
+                "qc/fasterp/B_B_R1",
+                "salmon/A",
+                "salmon/B",
+            ])
+        )
+    );
+    let calls = world.calls();
+    assert!(
+        calls[before.len()..].iter().all(|call| !call.starts_with("salmon quant") && !call.starts_with("fastqc ") && !call.starts_with("fasterp ")),
+        "legacy Salmon markers must not rerun per-sample steps"
+    );
+}
+
+#[test]
+fn rejects_legacy_markers_with_unrelated_index_or_invalid_input_hash() {
+    let world = World::new();
+    ok(&world.sns(&[], &[]));
+    let legacy_key = world.full_reference_key();
+    let b_marker_path = world.out().join(".sns/steps/salmon__B.json");
+    let canonical_b_hash: serde_json::Value = serde_json::from_slice(&fs::read(&b_marker_path).unwrap()).unwrap();
+    let canonical_b_hash = canonical_b_hash["hash"].as_str().unwrap().to_string();
+
+    world.rewrite_salmon_marker_index("A", "unrelated-index", true);
+    world.rewrite_salmon_marker_index("B", &legacy_key, false);
+    let mut b_marker: serde_json::Value = serde_json::from_slice(&fs::read(&b_marker_path).unwrap()).unwrap();
+    let b_inputs: Vec<String> = b_marker["inputs"].as_array().unwrap().iter().map(|value| value.as_str().unwrap().to_string()).collect();
+    let forged_hash = "forged";
+    assert_ne!(forged_hash, canonical_b_hash);
+    assert_ne!(forged_hash, step_hash("salmon/B", &b_inputs));
+    b_marker["hash"] = serde_json::json!(forged_hash);
+    fs::write(&b_marker_path, serde_json::to_vec_pretty(&b_marker).unwrap()).unwrap();
+
+    let output = world.sns(&[], &[]);
+    ok(&output);
+    let (ran, skipped) = steps(&output);
+    assert_eq!(sorted(ran), names(&["salmon/A", "salmon/B"]));
+    assert_eq!(
+        sorted(skipped),
+        names(&[
+            "qc/fastqc/A_A_lane1_R1",
+            "qc/fastqc/A_A_lane2_R1",
+            "qc/fastqc/B_B_R1",
+            "qc/fasterp/A_A_lane1_R1",
+            "qc/fasterp/A_A_lane2_R1",
+            "qc/fasterp/B_B_R1",
+            "qc/metrics",
+            "qc/multiqc",
+            "summary",
+            "tximport",
+        ])
+    );
 }
 
 #[test]
 fn touching_one_fastq_reruns_only_what_depends_on_it() {
     let world = World::new();
     ok(&world.sns(&[], &[]));
+    world.legacy_salmon_markers();
     let quant_before = world.count("salmon quant");
     let fastq = world.root.join("fq/B_R1.fastq");
     File::options().write(true).open(&fastq).unwrap().set_modified(SystemTime::now() + Duration::from_secs(5)).unwrap();
@@ -274,6 +396,7 @@ fn touching_one_fastq_reruns_only_what_depends_on_it() {
 fn changing_a_parameter_reruns_salmon_and_downstream_but_not_qc() {
     let world = World::new();
     ok(&world.sns(&[], &[]));
+    world.legacy_salmon_markers();
     let output = world.sns(&["--lib-type", "ISR"], &[]);
     ok(&output);
     let (ran, skipped) = steps(&output);
@@ -284,12 +407,65 @@ fn changing_a_parameter_reruns_salmon_and_downstream_but_not_qc() {
 }
 
 #[test]
+fn gtf_only_change_skips_salmon_and_reruns_aggregate() {
+    let world = World::new();
+    ok(&world.sns(&[], &[]));
+    world.legacy_salmon_markers();
+    let before = world.calls();
+    let gtf = world.root.join("raw/gencode.v50.chr_patch_hapl_scaff.annotation.gtf.gz");
+    gz(&gtf, "chr1\ttest\ttranscript\t1\t4\t.\t+\t.\tgene_id \"G2\"; transcript_id \"ENST000001.1\";\n");
+
+    let output = world.sns(&[], &[]);
+    ok(&output);
+
+    let (ran, skipped) = steps(&output);
+    assert_eq!(sorted(ran), names(&AGGREGATES));
+    assert_eq!(skipped.len(), 8, "all QC and Salmon steps are unaffected by a GTF-only change");
+    assert_eq!(world.calls().iter().filter(|c| c.starts_with("salmon quant")).count(), before.iter().filter(|c| c.starts_with("salmon quant")).count());
+    assert_eq!(world.calls().iter().filter(|c| c.starts_with("salmon index")).count(), 1);
+    assert_eq!(world.calls().iter().filter(|c| c.starts_with("Rscript ")).count(), before.iter().filter(|c| c.starts_with("Rscript ")).count() + 2);
+}
+#[test]
 fn force_reruns_every_step() {
     let world = World::new();
     ok(&world.sns(&[], &[]));
+    world.legacy_salmon_markers();
     let output = world.sns(&["--force"], &[]);
     ok(&output);
     assert_eq!(steps(&output).0.len(), 12);
+}
+
+#[test]
+fn aggregate_verifies_legacy_salmon_markers_without_running_steps() {
+    let world = World::new();
+    ok(&world.sns(&[], &[]));
+    world.legacy_salmon_markers();
+    let before = world.calls();
+
+    let output = world.cmd("aggregate", &[], &[], &[]);
+    ok(&output);
+    for step in [
+        "qc/fastqc/A_A_lane1_R1",
+        "qc/fastqc/A_A_lane2_R1",
+        "qc/fastqc/B_B_R1",
+        "qc/fasterp/A_A_lane1_R1",
+        "qc/fasterp/A_A_lane2_R1",
+        "qc/fasterp/B_B_R1",
+        "salmon/A",
+        "salmon/B",
+    ] {
+        assert!(event(&output, "Checking", step) < event(&output, "Verified", step));
+    }
+    let (ran, skipped) = steps(&output);
+    assert_eq!((sorted(ran), sorted(skipped)), (names(&AGGREGATES), Vec::new()));
+    let calls = world.calls();
+    let aggregate_calls = &calls[before.len()..];
+    assert!(
+        aggregate_calls.iter().all(|call| !call.starts_with("salmon quant") && !call.starts_with("fastqc ") && !call.starts_with("fasterp ")),
+        "aggregate must verify markers without executing per-sample steps"
+    );
+    assert_eq!(aggregate_calls.iter().filter(|call| call.starts_with("Rscript ")).count(), 2);
+    assert_eq!(aggregate_calls.iter().filter(|call| call.starts_with("multiqc ")).count(), 1);
 }
 
 #[test]
@@ -312,12 +488,33 @@ fn trimmed_reads_reach_salmon_in_lane_order_whatever_finishes_first() {
 }
 
 #[test]
+fn a_failed_marker_publication_emits_failed_once() {
+    let world = World::new();
+    ok(&world.index());
+    fs::create_dir_all(world.out().join(".sns")).unwrap();
+    fs::write(world.out().join(".sns/steps"), "blocks marker publication").unwrap();
+
+    let failed = world.cmd("quant", &["--sample", "B"], &[], &[]);
+    assert!(!failed.status.success());
+    let stderr = String::from_utf8_lossy(&failed.stderr);
+    let steps = ["qc/fastqc/B_B_R1", "qc/fasterp/B_B_R1"];
+    assert!(steps.iter().any(|step| stderr.contains(&format!("step '{step}' failed"))), "{stderr}");
+    for step in steps {
+        assert!(event(&failed, "Running", step) < event(&failed, "Failed", step));
+        let failed_event = format!("Failed: {step}");
+        assert_eq!(stderr.lines().filter(|line| *line == failed_event.as_str()).count(), 1, "{stderr}");
+    }
+}
+
+#[test]
 fn a_failed_step_leaves_nothing_behind_and_the_next_run_resumes_there() {
     let world = World::new();
     let failed = world.sns(&[], &[("SNS_STUB_FAIL", "salmon-quant")]);
     assert!(!failed.status.success());
     let stderr = String::from_utf8_lossy(&failed.stderr);
     assert!(stderr.contains("step 'salmon/A' failed") && stderr.contains("boom: stub salmon quant failure"), "{stderr}");
+    assert!(event(&failed, "Running", "salmon/A") < event(&failed, "Failed", "salmon/A"));
+    assert_eq!(stderr.lines().filter(|line| *line == "Failed: salmon/A").count(), 1, "{stderr}");
     let out = world.out();
     assert!(!out.join("salmon/A").exists() && !out.join(".sns/steps/salmon__A.json").exists());
     assert_eq!(fs::read_dir(out.join(".sns/tmp")).unwrap().count(), 0);
@@ -540,6 +737,24 @@ fn fails_naming(output: &Output, needles: &[&str]) {
 }
 
 #[test]
+fn quant_does_not_require_aggregate_only_tools() {
+    let w = World::new();
+    let indexed = w.index();
+    ok(&indexed);
+
+    let output = w.cmd(
+        "quant",
+        &["--sample", "A"],
+        &["--fastqc", "fastqc", "--fasterp", "fasterp", "--multiqc", "missing-multiqc", "--rscript", "missing-rscript"],
+        &[],
+    );
+    ok(&output);
+
+    let run = w.cmd("run", &[], &["--fastqc", "fastqc", "--fasterp", "fasterp", "--multiqc", "missing-multiqc", "--rscript", "missing-rscript"], &[]);
+    fails_naming(&run, &["missing-multiqc"]);
+}
+
+#[test]
 fn quant_per_sample_then_aggregate_matches_run_and_run_skips_everything() {
     let world = World::new();
     ok(&world.index());
@@ -572,12 +787,22 @@ fn quant_per_sample_then_aggregate_matches_run_and_run_skips_everything() {
 }
 
 #[test]
+fn aggregate_still_requires_aggregate_only_tools() {
+    let w = World::new();
+    ok(&w.index());
+    let output = w.cmd("aggregate", &[], &["--fastqc", "fastqc", "--fasterp", "fasterp", "--multiqc", "missing-multiqc", "--rscript", "missing-rscript"], &[]);
+    fails_naming(&output, &["missing-multiqc"]);
+}
+
+#[test]
 fn aggregate_names_the_sample_without_a_quant_and_runs_nothing() {
     let world = World::new();
     ok(&world.index());
     ok(&world.cmd("quant", &["--sample", "A"], &[], &[]));
     let before = world.calls().len();
-    fails_naming(&world.cmd("aggregate", &[], &[], &[]), &["salmon/B", "sns quant"]);
+    let missing = world.cmd("aggregate", &[], &[], &[]);
+    fails_naming(&missing, &["salmon/B", "sns quant"]);
+    assert!(event(&missing, "Checking", "salmon/B") < event(&missing, "Missing", "salmon/B"));
     assert_eq!(world.calls().len(), before, "a failed aggregate must not run a tool");
     // A changed option is reported the same way, not as a stale result.
     ok(&world.cmd("quant", &["--sample", "B"], &[], &[]));

@@ -16,6 +16,9 @@ jobs:
       packages: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check release tag
+        if: startsWith(github.ref, 'refs/tags/')
+        run: test "${GITHUB_REF_NAME}" = "v$(cat VERSION)"
       - uses: eWaterCycle/setup-apptainer@95b5c781df5f72fd2271cc3cff06904a09d2a087 # v3.0.0
         with:
           apptainer-version: 1.6.1
@@ -31,7 +34,6 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         if: startsWith(github.ref, 'refs/tags/')
         run: |
-          test "${GITHUB_REF_NAME}" = "v$(cat VERSION)"
           echo "$GH_TOKEN" | oras login ghcr.io --username "${{ github.actor }}" --password-stdin
           cd "$RUNNER_TEMP"
           oras push "ghcr.io/thokas99/sns:$(cat "$GITHUB_WORKSPACE/VERSION")" \

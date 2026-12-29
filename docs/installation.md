@@ -12,15 +12,20 @@
 
 ## Apptainer image (recommended)
 
-The image holds `sns` and every tool above. Apptainer 1.6 or later is required. Release tags publish it to GHCR:
+The image includes `sns` and every tool listed above. Use Apptainer 1.6 or later on Linux x86-64:
 
 ```bash
-apptainer pull sns.sif oras://ghcr.io/thokas99/sns:0.7.0
+apptainer pull sns.sif oras://ghcr.io/thokas99/sns:0.7.1 &&
 apptainer exec sns.sif sns doctor
+```
+
+Once `sns doctor` passes, put your paired FASTQs in `fastq/` and run:
+
+```bash
 apptainer exec sns.sif sns run --fastq-dir fastq --download --outdir results
 ```
 
-To build it from a checkout instead (about 700 MB; it needs network access to conda-forge, bioconda and crates.io):
+If the registry is unavailable, build from the repository root. The image is about 700 MB. The build needs network access to conda-forge, bioconda and crates.io.
 
 ```bash
 bash scripts/build_sif.sh sns.sif

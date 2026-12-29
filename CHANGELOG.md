@@ -4,6 +4,23 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-29
+
+### Changed
+
+- Make the versioned Apptainer image the first install option in the README and Quick start. Keep local builds and Pixi as alternatives. Run `sns doctor` only after a successful pull.
+- Read the version from `VERSION` in the release instructions.
+
+### Included in the 0.7 series
+
+- Show live step progress on stderr while keeping stdout and tool logs unchanged.
+- Limit `sns quant --sample` FASTQ preflight to the selected sample. Keep whole-sheet validation and skip aggregate-only tool probes.
+- Reuse the Salmon index and quant results after a GTF-only change while rerunning annotation-dependent steps. Preserve compatible markers from older runs.
+- Reject failed tool version probes in `sns doctor` and check both R packages in one call.
+- Check the release tag before starting the SIF build. Ignore local build and pipeline artifacts without removing tracked fixtures.
+
+See [0.7.0](#070---2026-12-17) below for the full Nextflow migration, scientific defaults, and known limitations.
+
 ## [0.7.0] - 2026-12-17
 
 `sns`, a Rust command-line tool, replaces the Nextflow workflow. The scientific defaults are unchanged (GENCODE 50 / GRCh38.p14 full-decoy Salmon index with k = 31, Salmon 2.13.0 with `--deterministic --seqBias --gcBias`, tximport 1.42.0 with `countsFromAbundance = "no"`), but the interface, the output layout and the image are not compatible with v0.6.x. Results were not compared against v0.6.1.

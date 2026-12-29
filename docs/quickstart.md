@@ -1,6 +1,6 @@
 # Quick start
 
-This quick start uses the published Apptainer image (see [Installation](installation.md)). For Pixi, replace `apptainer exec sns.sif` with `pixi run`.
+Pull `sns.sif` and run `sns doctor` as shown in [Installation](installation.md). Run the commands below from the directory containing `sns.sif`. For Pixi, replace `apptainer exec sns.sif` with `pixi run`.
 
 1. Put FASTQs in `fastq/` for automatic discovery, or prepare a [samplesheet](inputs.md) and replace `--fastq-dir fastq` with `--samplesheet samplesheet.csv`.
 

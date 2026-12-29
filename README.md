@@ -18,14 +18,14 @@ The Apptainer image and pixi environment provide the tools the CLI runs.
 
 ## Install
 
-With [Apptainer](https://apptainer.org/) 1.6 or later (Linux):
+On Linux x86-64 with [Apptainer](https://apptainer.org/) 1.6 or later, pull the v0.7.1 image:
 
 ```bash
-apptainer pull sns.sif oras://ghcr.io/thokas99/sns:0.7.0
+apptainer pull sns.sif oras://ghcr.io/thokas99/sns:0.7.1 &&
 apptainer exec sns.sif sns doctor
 ```
 
-`sns doctor` lists the tool versions and the resources it sees. Alternatives are building the image from `apptainer/sns.def` or using the locked [pixi](https://pixi.sh) environment; see [Installation](https://thokas99.github.io/simple-nextflow-salmon/installation/).
+`sns doctor` reports tool versions and available resources. For build requirements or the locked [pixi](https://pixi.sh) alternative, see [Installation](https://thokas99.github.io/simple-nextflow-salmon/installation/).
 
 ## Use
 

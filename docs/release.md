@@ -9,9 +9,9 @@ After `main` is green:
 ```bash
 git switch main
 git pull --ff-only origin main
-test "$(cat VERSION)" = "0.7.0"
-git tag -a v0.7.0 -m "v0.7.0: sns, a Rust command-line tool"
-git push origin v0.7.0
+version=$(cat VERSION)
+git tag -a "v${version}" -m "sns v${version}"
+git push origin "refs/tags/v${version}"
 ```
 
 The tag starts two workflows. `Release` rechecks the version declarations, runs `cargo fmt --check`, clippy and the tests, and creates the GitHub Release from the changelog section. `SIF` builds the image, runs `sns doctor` in it, and pushes it to `ghcr.io/thokas99/sns:<version>` only when the tag is `v<VERSION>`. Verify both runs, the release notes and the GHCR package before announcing. Do not create the tag from a feature branch.

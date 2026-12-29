@@ -10,9 +10,9 @@
 
 <p align="center"><a href="https://thokas99.github.io/simple-nextflow-salmon/">Documentation</a> · <a href="CHANGELOG.md">Changelog</a></p>
 
-`sns` takes paired-end FASTQs to transcript- and gene-level estimates. It runs FastQC-Rust and fasterp for read QC, Salmon against a GENCODE 50 / GRCh38.p14 full-decoy index, tximport, count summaries and MultiQC. It does not test for differential expression.
+`sns` is a Rust CLI for paired-end bulk RNA-seq. It checks read quality with FastQC-Rust and fasterp, estimates transcript abundance with Salmon using a GENCODE 50 / GRCh38.p14 full-decoy index, and summarizes estimates at the gene level with tximport. It generates count summaries and a MultiQC report. It does not test for differential expression.
 
-The Rust binary orchestrates these tools; it does not replace them. Salmon, FastQC-Rust, fasterp, MultiQC and R (with tximport) come from an Apptainer image or a pixi environment.
+The Apptainer image and pixi environment provide the tools the CLI runs.
 
 > Coming from v0.6.x? v0.7.0 replaced the Nextflow workflow with this CLI. Options and output paths changed; see the [changelog](CHANGELOG.md).
 
@@ -33,9 +33,9 @@ apptainer exec sns.sif sns doctor
 apptainer exec sns.sif sns run --fastq-dir fastq --download --outdir results
 ```
 
-- `--fastq-dir` finds paired FASTQs by file name. Pass `--samplesheet` (`sample,fastq_1,fastq_2`) to state the mapping explicitly. Repeated sample IDs are treated as technical lanes of one library.
-- `--download` fetches the GENCODE files and checks them against GENCODE's `MD5SUMS`. The first run builds the Salmon index (32 GB of memory was used for the full-human build in v0.6); later runs reuse it.
-- Rerunning the same command skips the steps whose tools, parameters and inputs are unchanged.
+- `--fastq-dir` pairs FASTQs by filename. Use `--samplesheet` (`sample,fastq_1,fastq_2`) to specify the pairs. `sns` treats repeated sample IDs as technical lanes of one library.
+- `--download` fetches the GENCODE files and verifies them against GENCODE's `MD5SUMS`. The first run builds the Salmon index if it is not cached. The full human index build used 32 GB of memory in v0.6.
+- Rerun the same command to reuse the index and skip steps whose tools, parameters and inputs have not changed.
 
 Open `results/qc/multiqc/multiqc_report.html` first. Estimates are in `results/salmon/` (transcripts) and `results/tximport/` (genes), and `results/pipeline_info/run_provenance.json` records the versions, parameters and result checksums.
 

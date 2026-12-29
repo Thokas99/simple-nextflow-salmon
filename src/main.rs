@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -116,9 +117,6 @@ impl RunArgs {
 }
 
 fn report(reports: &[StepReport], outdir: &Path) {
-    for report in reports {
-        eprintln!("  {:8} {}", if report.ran { "ran" } else { "skipped" }, report.step);
-    }
     let ran = reports.iter().filter(|r| r.ran).count();
     eprintln!("{ran} step(s) ran, {} skipped; results in {}", reports.len() - ran, outdir.display());
 }
@@ -205,14 +203,11 @@ fn main() -> Result<()> {
                 write_csv_file(&rows, &out, overwrite)?;
                 std::path::absolute(&out)?.display().to_string()
             };
-            let mut counts: Vec<(&str, usize)> = Vec::new();
+            let mut counts = HashMap::new();
             for row in &rows {
-                match counts.iter_mut().find(|(s, _)| *s == row.sample) {
-                    Some((_, n)) => *n += 1,
-                    None => counts.push((&row.sample, 1)),
-                }
+                *counts.entry(row.sample.as_str()).or_insert(0usize) += 1;
             }
-            let technical = counts.iter().filter(|(_, n)| *n > 1).count();
+            let technical = counts.values().filter(|n| **n > 1).count();
             eprintln!("Biological samples: {}; FASTQ pairs: {}; technical-replicate samples: {technical}; output: {destination}", counts.len(), rows.len());
         }
         Command::Index(reference) => {

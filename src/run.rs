@@ -108,37 +108,82 @@ impl Engine {
     /// Run `work` (given an empty temporary directory) unless the marker for `rel` already holds
     /// the hash of `parts`. Returns the final directory and the hash downstream steps depend on.
     fn step(&self, rel: &str, parts: &[String], work: impl FnOnce(&Path) -> Result<()>) -> Result<Done> {
+        self.step_with_legacy_index(rel, parts, None, work)
+    }
+
+    fn step_with_legacy_index(&self, rel: &str, parts: &[String], reference: Option<&IndexOutcome>, work: impl FnOnce(&Path) -> Result<()>) -> Result<Done> {
         let hash = sha256_hex(format!("{rel}\0{}", parts.join("\0")));
         let (final_dir, marker) = (self.root.join(rel), self.root.join(".sns/steps").join(format!("{}.json", Self::key(rel))));
-        let current = fs::read(&marker).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok()).and_then(|v| v["hash"].as_str().map(String::from));
-        let done = final_dir.is_dir() && current.as_deref() == Some(hash.as_str());
+        if self.verify {
+            eprintln!("Checking: {rel}");
+        }
+        let marker_value = fs::read(&marker).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok());
+        let current = marker_value.as_ref().and_then(|v| v["hash"].as_str().map(String::from));
+        let exact = current.as_deref() == Some(hash.as_str());
+        let legacy_hash = if exact {
+            None
+        } else {
+            marker_value.as_ref().and_then(|marker| {
+                let old_hash = marker["hash"].as_str()?;
+                let values = marker["inputs"].as_array()?;
+                if values.len() != parts.len() || values.len() <= 3 {
+                    return None;
+                }
+                let old_parts: Vec<&str> = values.iter().map(Value::as_str).collect::<Option<_>>()?;
+                if old_hash != sha256_hex(format!("{rel}\0{}", old_parts.join("\0")))
+                    || old_parts.iter().enumerate().any(|(i, old)| i != 3 && *old != parts[i])
+                    || !reference?.matches_legacy_key(old_parts[3])
+                {
+                    return None;
+                }
+                Some(old_hash.to_string())
+            })
+        };
+        let done = final_dir.is_dir() && (exact || legacy_hash.is_some());
         let skip = done && (self.verify || !self.force);
         self.reports.lock().unwrap().push(StepReport { step: rel.into(), ran: !skip && !self.verify });
         if self.verify && !done {
             self.missing.lock().unwrap().push(rel.into());
         }
+        if self.verify {
+            eprintln!("{}: {rel}", if done { "Verified" } else { "Missing" });
+        } else if skip {
+            eprintln!("Skipped: {rel}");
+        }
         if skip || self.verify {
-            return Ok(Done { hash, dir: final_dir });
+            return Ok(Done { hash: legacy_hash.unwrap_or(hash), dir: final_dir });
         }
         let tmp = self.root.join(".sns/tmp").join(format!("{}.{}", Self::key(rel), std::process::id()));
-        let _ = fs::remove_dir_all(&tmp);
-        fs::create_dir_all(&tmp)?;
-        if let Err(e) = work(&tmp) {
+        eprintln!("Running: {rel}");
+        let result = (|| -> Result<Done> {
             let _ = fs::remove_dir_all(&tmp);
-            return Err(e.context(format!("step '{rel}' failed")));
+            fs::create_dir_all(&tmp)?;
+            work(&tmp)?;
+            // Marker first, so an interruption between here and the rename leaves a rerun, not a stale hit.
+            let _ = fs::remove_file(&marker);
+            if final_dir.exists() {
+                fs::remove_dir_all(&final_dir)?;
+            }
+            fs::create_dir_all(final_dir.parent().unwrap())?;
+            fs::rename(&tmp, &final_dir)?;
+            fs::create_dir_all(marker.parent().unwrap())?;
+            let pending = marker.with_extension("tmp");
+            fs::write(&pending, serde_json::to_vec_pretty(&serde_json::json!({ "step": rel, "hash": hash, "inputs": parts }))?)?;
+            fs::rename(&pending, &marker)?;
+            Ok(Done { hash, dir: final_dir })
+        })()
+        .with_context(|| format!("step '{rel}' failed"));
+        match result {
+            Ok(done) => {
+                eprintln!("Finished: {rel}");
+                Ok(done)
+            }
+            Err(e) => {
+                let _ = fs::remove_dir_all(&tmp);
+                eprintln!("Failed: {rel}");
+                Err(e)
+            }
         }
-        // Marker first, so an interruption between here and the rename leaves a rerun, not a stale hit.
-        let _ = fs::remove_file(&marker);
-        if final_dir.exists() {
-            fs::remove_dir_all(&final_dir)?;
-        }
-        fs::create_dir_all(final_dir.parent().unwrap())?;
-        fs::rename(&tmp, &final_dir)?;
-        fs::create_dir_all(marker.parent().unwrap())?;
-        let pending = marker.with_extension("tmp");
-        fs::write(&pending, serde_json::to_vec_pretty(&serde_json::json!({ "step": rel, "hash": hash, "inputs": parts }))?)?;
-        fs::rename(&pending, &marker)?;
-        Ok(Done { hash, dir: final_dir })
     }
 
     /// Run a tool with its output captured in `.sns/logs/<key>.log`; the log tail is in the error.
@@ -286,11 +331,7 @@ fn start<'a>(opts: &'a RunOptions, stage: Stage, only: Option<&str>) -> Result<C
         Engine { root: root.clone(), force: opts.force, verify: stage == Stage::Aggregate, missing: Mutex::new(Vec::new()), reports: Mutex::new(Vec::new()) };
 
     let tools = &opts.tools;
-    let versions = Versions {
-        salmon: tool_version(&opts.index.salmon)?,
-        fastqc: tool_version(&tools.fastqc)?,
-        fasterp: tool_version(&tools.fasterp)?,
-    };
+    let versions = Versions { salmon: tool_version(&opts.index.salmon)?, fastqc: tool_version(&tools.fastqc)?, fasterp: tool_version(&tools.fasterp)? };
     let (aggregate_versions, r_packages) = if matches!(stage, Stage::All | Stage::Aggregate) {
         let aggregate_versions = AggregateVersions { multiqc: tool_version(&tools.multiqc)?, r: tool_version(&tools.rscript)? };
         let found = r_package_versions(&tools.rscript, &R_PACKAGES)?;
@@ -374,7 +415,8 @@ fn quant_steps(cx: &Ctx) -> Result<Quant> {
     let mut salmon_steps = Vec::new();
     let mut cursor = 0;
     for (sample, sample_lanes) in per_sample {
-        let mut parts = vec!["salmon".into(), salmon_v.clone(), opts.lib_type.clone(), reference.index_key.clone(), "--deterministic --seqBias --gcBias".to_string()];
+        let mut parts =
+            vec!["salmon".into(), salmon_v.clone(), opts.lib_type.clone(), reference.index_key.clone(), "--deterministic --seqBias --gcBias".to_string()];
         let (mut r1s, mut r2s) = (Vec::new(), Vec::new());
         for lane in sample_lanes {
             if trim {
@@ -390,7 +432,7 @@ fn quant_steps(cx: &Ctx) -> Result<Quant> {
             cursor += 1;
         }
         let rel = format!("salmon/{sample}");
-        salmon_steps.push(engine.step(&rel, &parts, |tmp| {
+        salmon_steps.push(engine.step_with_legacy_index(&rel, &parts, Some(reference), |tmp| {
             let index = if cx.stage == Stage::Quant { localized_index(&index_dir, &reference.index_key)? } else { index_dir.clone() };
             engine.tool(
                 &rel,

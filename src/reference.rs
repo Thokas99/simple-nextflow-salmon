@@ -102,6 +102,24 @@ pub struct IndexOutcome {
     pub hashed_files: usize,
 }
 
+impl IndexOutcome {
+    pub(crate) fn matches_legacy_key(&self, key: &str) -> bool {
+        if key.len() != 64 || !key.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)) {
+            return false;
+        }
+        if key == self.key {
+            return true;
+        }
+
+        let Some(dir) = self.cache_dir.parent().map(|parent| parent.join(key)) else {
+            return false;
+        };
+        let Some(manifest) = fs::read(dir.join("reference_manifest.json")).ok().and_then(|bytes| serde_json::from_slice::<Manifest>(&bytes).ok()) else {
+            return false;
+        };
+        manifest.identity.key() == key && manifest.identity.index_key() == self.index_key && check_cache(&dir, &manifest.identity).is_some()
+    }
+}
 pub(crate) fn hex(bytes: impl AsRef<[u8]>) -> String {
     bytes.as_ref().iter().map(|b| format!("{b:02x}")).collect()
 }
@@ -491,7 +509,12 @@ fn reuse_index(opts: &IndexOptions, paths: &[PathBuf; 3], identity: &Identity, k
             link_or_copy(&source.join("salmon_index").join(name), &dir.join("salmon_index").join(name))?;
         }
         link_or_copy(&source.join("decoys.txt"), &dir.join("decoys.txt"))?;
-        link_or_copy(&source.join("salmon_index.log"), &dir.join("salmon_index.log"))?;
+        let source_log = source.join("salmon_index.log");
+        match fs::symlink_metadata(&source_log) {
+            Ok(_) => link_or_copy(&source_log, &dir.join("salmon_index.log"))?,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error).with_context(|| format!("cannot inspect {}", source_log.display())),
+        }
         fs::copy(&paths[2], dir.join("annotation.gtf.gz"))?;
         let manifest = Manifest { identity: identity.clone(), ..manifest };
         fs::write(dir.join("reference_manifest.json"), serde_json::to_vec_pretty(&manifest)?)?;
@@ -500,9 +523,17 @@ fn reuse_index(opts: &IndexOptions, paths: &[PathBuf; 3], identity: &Identity, k
         }
         let target = opts.cache_dir.join(key);
         if target.exists() {
+            if check_cache(&target, identity).is_some() {
+                return Ok(true);
+            }
             bail!("{}", incomplete_entry(&target));
         }
-        fs::rename(dir, &target).with_context(|| format!("cannot publish {}", target.display()))?;
+        if let Err(error) = fs::rename(dir, &target) {
+            if check_cache(&target, identity).is_some() {
+                return Ok(true);
+            }
+            return Err(error).with_context(|| format!("cannot publish {}", target.display()));
+        }
         let _ = tmp.keep();
         return Ok(true);
     }
@@ -526,6 +557,7 @@ fn build(opts: &IndexOptions, paths: &[PathBuf; 3], identity: &Identity, key: &s
         "--threads",
         &opts.threads.to_string(),
     ]);
+    eprintln!("Building Salmon index for reference cache {key}");
     run_logged(&mut cmd, &log)?;
     fs::rename(&log, dir.join("salmon_index.log"))?;
     fs::remove_file(dir.join("gentrome.fa"))?;
@@ -608,4 +640,90 @@ pub fn locate(opts: &IndexOptions) -> Result<IndexOutcome> {
         bail!("no usable Salmon index {key} in {}; run `sns index` with the same options first", opts.cache_dir.display());
     }
     Ok(IndexOutcome { index_key: identity.index_key(), key, cache_dir, reused: true, index_reused: true, hashed_files })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn identity(gtf_sha256: &str, transcript_sha256: &str) -> Identity {
+        Identity {
+            schema: 1,
+            gencode_release: 50,
+            genome_patch: 14,
+            salmon_version: "1.10.3".into(),
+            salmon_k: 31,
+            index_options: "--gencode".into(),
+            transcript_sha256: transcript_sha256.into(),
+            genome_sha256: "genome".into(),
+            gtf_sha256: gtf_sha256.into(),
+        }
+    }
+
+    fn write_cache(dir: &Path, identity: &Identity) {
+        let index = dir.join("salmon_index");
+        fs::create_dir_all(&index).unwrap();
+        for name in INDEX_FILES {
+            let contents =
+                if name == "info.json" { r#"{"salmon_version":"1.10.3","k":31,"has_ec_table":true,"num_refs":1,"num_decoys":1}"# } else { "complete" };
+            fs::write(index.join(name), contents).unwrap();
+        }
+        fs::write(dir.join("decoys.txt"), "chr1\n").unwrap();
+        fs::write(dir.join("annotation.gtf.gz"), "gtf").unwrap();
+        let manifest =
+            Manifest { identity: identity.clone(), gentrome_sha256: String::new(), gentrome_bytes: 0, num_transcripts: 1, num_decoys: 1, longest_decoy: 31 };
+        fs::write(dir.join("reference_manifest.json"), serde_json::to_vec(&manifest).unwrap()).unwrap();
+    }
+
+    #[test]
+    fn legacy_key_requires_a_complete_sibling_with_matching_index_identity() {
+        let root = tempfile::tempdir().unwrap();
+        let current = identity("current-gtf", "transcripts");
+        let outcome = IndexOutcome {
+            key: current.key(),
+            index_key: current.index_key(),
+            cache_dir: root.path().join(current.key()),
+            reused: true,
+            index_reused: true,
+            hashed_files: 0,
+        };
+
+        assert!(outcome.matches_legacy_key(&outcome.key));
+
+        let legacy = identity("legacy-gtf", "transcripts");
+        let legacy_key = legacy.key();
+        let legacy_dir = root.path().join(&legacy_key);
+        write_cache(&legacy_dir, &legacy);
+        assert!(outcome.matches_legacy_key(&legacy_key));
+
+        fs::remove_file(legacy_dir.join("salmon_index/index.ssi")).unwrap();
+        assert!(!outcome.matches_legacy_key(&legacy_key));
+        assert!(!outcome.matches_legacy_key("../outside"));
+        assert!(!outcome.matches_legacy_key(&"a".repeat(63)));
+    }
+
+    #[test]
+    fn legacy_key_rejects_mismatched_manifest_keys() {
+        let root = tempfile::tempdir().unwrap();
+        let current = identity("current-gtf", "transcripts");
+        let outcome = IndexOutcome {
+            key: current.key(),
+            index_key: current.index_key(),
+            cache_dir: root.path().join(current.key()),
+            reused: true,
+            index_reused: true,
+            hashed_files: 0,
+        };
+
+        let legacy = identity("legacy-gtf", "transcripts");
+        let wrong_key = "b".repeat(64);
+        write_cache(&root.path().join(&wrong_key), &legacy);
+        assert_ne!(legacy.key(), wrong_key);
+        assert!(!outcome.matches_legacy_key(&wrong_key));
+
+        let wrong_index = identity("other-gtf", "other-transcripts");
+        let wrong_index_key = wrong_index.key();
+        write_cache(&root.path().join(&wrong_index_key), &wrong_index);
+        assert!(!outcome.matches_legacy_key(&wrong_index_key));
+    }
 }

@@ -107,11 +107,7 @@ fn rejects_malformed_first_fastq_record() {
 fn validate_sample_preflights_only_selected_sample() {
     let f = fixture();
     fs::write(f.root.join("malformed.fastq"), "not-a-header\nACGT\n+\nIIII\n").unwrap();
-    let path = sheet(
-        &f.root,
-        &HEADER,
-        &[["A", "A,R1.fastq", "A,R2.fastq"], ["B", "malformed.fastq", "B_R2.fastq.gz"]],
-    );
+    let path = sheet(&f.root, &HEADER, &[["A", "A,R1.fastq", "A,R2.fastq"], ["B", "malformed.fastq", "B_R2.fastq.gz"]]);
 
     assert_eq!(validate_sample(&path, &f.root, "A").unwrap().biological_samples(), 2);
     assert!(message(validate_sample(&path, &f.root, "B")).contains("header must start"));

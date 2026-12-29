@@ -48,6 +48,20 @@ impl Identity {
     pub fn key(&self) -> String {
         hex(Sha256::digest(serde_json::to_vec(self).expect("identity serializes")))
     }
+
+    pub fn index_key(&self) -> String {
+        let index_identity = (
+            self.schema,
+            self.gencode_release,
+            self.genome_patch,
+            &self.salmon_version,
+            self.salmon_k,
+            &self.index_options,
+            &self.transcript_sha256,
+            &self.genome_sha256,
+        );
+        hex(Sha256::digest(serde_json::to_vec(&index_identity).expect("index identity serializes")))
+    }
 }
 
 /// `reference_manifest.json`: the identity plus facts about the deleted gentrome.
@@ -80,8 +94,10 @@ pub struct IndexOptions {
 #[derive(Debug)]
 pub struct IndexOutcome {
     pub key: String,
+    pub index_key: String,
     pub cache_dir: PathBuf,
     pub reused: bool,
+    pub index_reused: bool,
     /// Reference files whose SHA-256 was computed (not served from the memo).
     pub hashed_files: usize,
 }
@@ -446,6 +462,53 @@ pub fn run_logged(cmd: &mut Command, log_path: &Path) -> Result<()> {
     Ok(())
 }
 
+fn link_or_copy(from: &Path, to: &Path) -> Result<()> {
+    match fs::hard_link(from, to) {
+        Ok(()) => Ok(()),
+        Err(_) => fs::copy(from, to).map(|_| ()).with_context(|| format!("cannot copy {} to {}", from.display(), to.display())),
+    }
+}
+
+fn reuse_index(opts: &IndexOptions, paths: &[PathBuf; 3], identity: &Identity, key: &str) -> Result<bool> {
+    let index_key = identity.index_key();
+    for entry in fs::read_dir(&opts.cache_dir)? {
+        let entry = entry?;
+        if !entry.file_type()?.is_dir() || entry.file_name() == key {
+            continue;
+        }
+        let source = entry.path();
+        let Some(manifest) = (|| {
+            let manifest: Manifest = serde_json::from_slice(&fs::read(source.join("reference_manifest.json")).ok()?).ok()?;
+            (manifest.identity.index_key() == index_key && check_cache(&source, &manifest.identity).is_some()).then_some(manifest)
+        })() else {
+            continue;
+        };
+
+        let tmp = tempfile::Builder::new().prefix(&format!(".{key}.")).tempdir_in(&opts.cache_dir)?;
+        let dir = tmp.path();
+        fs::create_dir(dir.join("salmon_index"))?;
+        for name in INDEX_FILES {
+            link_or_copy(&source.join("salmon_index").join(name), &dir.join("salmon_index").join(name))?;
+        }
+        link_or_copy(&source.join("decoys.txt"), &dir.join("decoys.txt"))?;
+        link_or_copy(&source.join("salmon_index.log"), &dir.join("salmon_index.log"))?;
+        fs::copy(&paths[2], dir.join("annotation.gtf.gz"))?;
+        let manifest = Manifest { identity: identity.clone(), ..manifest };
+        fs::write(dir.join("reference_manifest.json"), serde_json::to_vec_pretty(&manifest)?)?;
+        if check_cache(dir, identity).is_none() {
+            bail!("reused Salmon index failed validation");
+        }
+        let target = opts.cache_dir.join(key);
+        if target.exists() {
+            bail!("{}", incomplete_entry(&target));
+        }
+        fs::rename(dir, &target).with_context(|| format!("cannot publish {}", target.display()))?;
+        let _ = tmp.keep();
+        return Ok(true);
+    }
+    Ok(false)
+}
+
 fn build(opts: &IndexOptions, paths: &[PathBuf; 3], identity: &Identity, key: &str) -> Result<()> {
     fs::create_dir_all(&opts.cache_dir)?;
     let target = opts.cache_dir.join(key);
@@ -508,16 +571,24 @@ pub fn index(opts: &IndexOptions) -> Result<IndexOutcome> {
     fs::create_dir_all(&opts.cache_dir)?;
     let (identity, hashed_files) = identity_of(opts, &paths)?;
     let key = identity.key();
+    let index_key = identity.index_key();
     let cache_dir = opts.cache_dir.join(&key);
     let reused = check_cache(&cache_dir, &identity).is_some();
-    if !reused {
+    let index_reused = if reused {
+        true
+    } else {
         // Fail before the (hours-long) build, not after it.
         if cache_dir.exists() {
             bail!("{}", incomplete_entry(&cache_dir));
         }
-        build(opts, &paths, &identity, &key)?;
-    }
-    Ok(IndexOutcome { key, cache_dir, reused, hashed_files })
+        if reuse_index(opts, &paths, &identity, &key)? {
+            true
+        } else {
+            build(opts, &paths, &identity, &key)?;
+            false
+        }
+    };
+    Ok(IndexOutcome { key, index_key, cache_dir, reused, index_reused, hashed_files })
 }
 
 /// The existing cache entry for these options. It never downloads and never builds: the array tasks
@@ -536,5 +607,5 @@ pub fn locate(opts: &IndexOptions) -> Result<IndexOutcome> {
     if check_cache(&cache_dir, &identity).is_none() {
         bail!("no usable Salmon index {key} in {}; run `sns index` with the same options first", opts.cache_dir.display());
     }
-    Ok(IndexOutcome { key, cache_dir, reused: true, hashed_files })
+    Ok(IndexOutcome { index_key: identity.index_key(), key, cache_dir, reused: true, index_reused: true, hashed_files })
 }

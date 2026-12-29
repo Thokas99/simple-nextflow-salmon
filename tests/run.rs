@@ -284,6 +284,24 @@ fn changing_a_parameter_reruns_salmon_and_downstream_but_not_qc() {
 }
 
 #[test]
+fn gtf_only_change_skips_salmon_and_reruns_aggregate() {
+    let world = World::new();
+    ok(&world.sns(&[], &[]));
+    let before = world.calls();
+    let gtf = world.root.join("raw/gencode.v50.chr_patch_hapl_scaff.annotation.gtf.gz");
+    gz(&gtf, "chr1\ttest\ttranscript\t1\t4\t.\t+\t.\tgene_id \"G2\"; transcript_id \"ENST000001.1\";\n");
+
+    let output = world.sns(&[], &[]);
+    ok(&output);
+
+    let (ran, skipped) = steps(&output);
+    assert_eq!(sorted(ran), names(&AGGREGATES));
+    assert_eq!(skipped.len(), 8, "all QC and Salmon steps are unaffected by a GTF-only change");
+    assert_eq!(world.calls().iter().filter(|c| c.starts_with("salmon quant")).count(), before.iter().filter(|c| c.starts_with("salmon quant")).count());
+    assert_eq!(world.calls().iter().filter(|c| c.starts_with("salmon index")).count(), 1);
+    assert_eq!(world.calls().iter().filter(|c| c.starts_with("Rscript ")).count(), before.iter().filter(|c| c.starts_with("Rscript ")).count() + 2);
+}
+#[test]
 fn force_reruns_every_step() {
     let world = World::new();
     ok(&world.sns(&[], &[]));

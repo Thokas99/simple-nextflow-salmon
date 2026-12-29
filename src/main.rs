@@ -217,8 +217,14 @@ fn main() -> Result<()> {
         }
         Command::Index(reference) => {
             let outcome = index(&reference.into_options())?;
-            let verb = if outcome.reused { "Reusing" } else { "Built" };
-            eprintln!("{verb} immutable reference cache {} (SHA-256 computed for {} file(s))", outcome.key, outcome.hashed_files);
+            let status = if outcome.reused {
+                "Reusing exact reference cache"
+            } else if outcome.index_reused {
+                "Reusing Salmon index for new reference cache"
+            } else {
+                "Built reference cache"
+            };
+            eprintln!("{status} {} (SHA-256 computed for {} file(s))", outcome.key, outcome.hashed_files);
             println!("{}", outcome.cache_dir.display());
         }
         Command::Run(args) => {

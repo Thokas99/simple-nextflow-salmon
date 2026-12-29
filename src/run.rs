@@ -374,7 +374,7 @@ fn quant_steps(cx: &Ctx) -> Result<Quant> {
     let mut salmon_steps = Vec::new();
     let mut cursor = 0;
     for (sample, sample_lanes) in per_sample {
-        let mut parts = vec!["salmon".into(), salmon_v.clone(), opts.lib_type.clone(), reference.key.clone(), "--deterministic --seqBias --gcBias".to_string()];
+        let mut parts = vec!["salmon".into(), salmon_v.clone(), opts.lib_type.clone(), reference.index_key.clone(), "--deterministic --seqBias --gcBias".to_string()];
         let (mut r1s, mut r2s) = (Vec::new(), Vec::new());
         for lane in sample_lanes {
             if trim {
@@ -391,7 +391,7 @@ fn quant_steps(cx: &Ctx) -> Result<Quant> {
         }
         let rel = format!("salmon/{sample}");
         salmon_steps.push(engine.step(&rel, &parts, |tmp| {
-            let index = if cx.stage == Stage::Quant { localized_index(&index_dir, &reference.key)? } else { index_dir.clone() };
+            let index = if cx.stage == Stage::Quant { localized_index(&index_dir, &reference.index_key)? } else { index_dir.clone() };
             engine.tool(
                 &rel,
                 Command::new(salmon)
@@ -551,7 +551,7 @@ fn finish(cx: Ctx, quant: Quant) -> Result<Vec<StepReport>> {
 
 /// A node-local copy of the Salmon index when `$LOCALSCRATCH` is set, else the index itself.
 /// Copied beside its final name and renamed, so a killed task never leaves a partial index behind;
-/// the name carries the cache key, so tasks on one node share the copy.
+/// the name carries the index key, so annotation-only cache entries share the copy.
 fn localized_index(index: &Path, key: &str) -> Result<PathBuf> {
     let Some(scratch) = std::env::var_os("LOCALSCRATCH").filter(|s| !s.is_empty()).map(PathBuf::from) else {
         return Ok(index.to_path_buf());

@@ -164,6 +164,27 @@ fn second_run_reuses_the_cache_without_hashing_or_indexing() {
 }
 
 #[test]
+fn gtf_only_change_reuses_valid_index() {
+    let world = World::new();
+    let salmon = stub_salmon(&world.root, "1.10.3");
+    let first = index(&world.options(&salmon)).unwrap();
+    let gtf = world.root.join("raw").join(&reference_names(50, 14)[2]);
+    gz(&gtf, "chr1\ttest\ttranscript\t1\t4\t.\t+\t.\tgene_id \"G2\"; transcript_id \"ENST1.1\";\n");
+
+    let second = index(&world.options(&salmon)).unwrap();
+
+    assert_ne!(second.key, first.key, "full-reference identity includes the GTF");
+    assert_eq!(second.index_key, first.index_key);
+    assert!(!second.reused && second.index_reused);
+    assert!(first.cache_dir.is_dir() && second.cache_dir.is_dir());
+    let first_manifest: Manifest = serde_json::from_slice(&fs::read(first.cache_dir.join("reference_manifest.json")).unwrap()).unwrap();
+    let second_manifest: Manifest = serde_json::from_slice(&fs::read(second.cache_dir.join("reference_manifest.json")).unwrap()).unwrap();
+    assert!(sns::reference::check_cache(&first.cache_dir, &first_manifest.identity).is_some());
+    assert!(sns::reference::check_cache(&second.cache_dir, &second_manifest.identity).is_some());
+    assert_eq!(salmon_calls(&salmon).iter().filter(|c| c.starts_with("index")).count(), 1);
+}
+
+#[test]
 fn touched_file_is_rehashed_once_and_same_content_still_hits() {
     let world = World::new();
     let salmon = stub_salmon(&world.root, "1.10.3");
@@ -393,8 +414,8 @@ fn cli_builds_from_the_repository_fixtures_then_reuses() {
     };
     let (first, second) = (run(), run());
     let (e1, e2) = (String::from_utf8_lossy(&first.stderr), String::from_utf8_lossy(&second.stderr));
-    assert!(first.status.success() && e1.contains("Built immutable reference cache") && e1.contains("computed for 3 file(s)"), "{e1}");
-    assert!(second.status.success() && e2.contains("Reusing immutable reference cache") && e2.contains("computed for 0 file(s)"), "{e2}");
+    assert!(first.status.success() && e1.contains("Built reference cache") && e1.contains("computed for 3 file(s)"), "{e1}");
+    assert!(second.status.success() && e2.contains("Reusing exact reference cache") && e2.contains("computed for 0 file(s)"), "{e2}");
     assert_eq!(first.stdout, second.stdout);
     let stdout = String::from_utf8(first.stdout.clone()).unwrap();
     assert_eq!(stdout.lines().count(), 1, "stdout must be the cache path alone, got {stdout:?}");

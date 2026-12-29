@@ -12,7 +12,12 @@
 /graphify-out/
 /.serena/
 /.superpowers/
-/docs/superpowers/
+/docs/superpowers/**
+!/docs/superpowers/plans/
+!/docs/superpowers/specs/
+!/docs/superpowers/plans/2026-12-29-sns-runtime-optimization.md
+!/docs/superpowers/plans/2026-12-29-sns-progress-and-install.md
+!/docs/superpowers/specs/2026-12-29-sns-runtime-and-install-design.md
 
 # Generated documentation and build cache.
 /site/

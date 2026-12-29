@@ -84,8 +84,15 @@ fn or_none(value: u32) -> String {
 }
 
 pub fn parse_fastq(path: &Path, naming: Naming) -> Result<ParsedFastq> {
+    parse_fastq_with_resolved(path, naming, None)
+}
+
+fn parse_fastq_with_resolved(path: &Path, naming: Naming, resolved: Option<&Path>) -> Result<ParsedFastq> {
     let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    let resolved = || fs::canonicalize(path).with_context(|| format!("cannot resolve '{}'", path.display()));
+    let resolved_path = || match resolved {
+        Some(path) => Ok(path.to_path_buf()),
+        None => fs::canonicalize(path).with_context(|| format!("cannot resolve '{}'", path.display())),
+    };
     let number = |caps: &regex::Captures, key: &str| caps.name(key).and_then(|m| m.as_str().parse::<u32>().ok());
     let read = |caps: &regex::Captures| if &caps["read"] == "1" { 1 } else { 2 };
 
@@ -93,7 +100,7 @@ pub fn parse_fastq(path: &Path, naming: Naming) -> Result<ParsedFastq> {
         && let Some(c) = ILLUMINA.captures(&name)
     {
         return Ok(ParsedFastq {
-            path: resolved()?,
+            path: resolved_path()?,
             sample: c["sample"].into(),
             read: read(&c),
             lane: number(&c, "lane"),
@@ -104,7 +111,14 @@ pub fn parse_fastq(path: &Path, naming: Naming) -> Result<ParsedFastq> {
     if matches!(naming, Naming::Auto | Naming::Mgi)
         && let Some(c) = MGI.captures(&name)
     {
-        return Ok(ParsedFastq { path: resolved()?, sample: c["sample"].into(), read: read(&c), lane: number(&c, "lane"), chunk: None, style: Style::Mgi });
+        return Ok(ParsedFastq {
+            path: resolved_path()?,
+            sample: c["sample"].into(),
+            read: read(&c),
+            lane: number(&c, "lane"),
+            chunk: None,
+            style: Style::Mgi,
+        });
     }
     if matches!(naming, Naming::Auto | Naming::Simple)
         && let Some(c) = SIMPLE.captures(&name)
@@ -116,7 +130,7 @@ pub fn parse_fastq(path: &Path, naming: Naming) -> Result<ParsedFastq> {
                  '<sample>_S<number>_L<lane>_R<read>_<chunk>' form"
             );
         }
-        return Ok(ParsedFastq { path: resolved()?, sample: sample.into(), read: read(&c), lane: None, chunk: None, style: Style::Simple });
+        return Ok(ParsedFastq { path: resolved_path()?, sample: sample.into(), read: read(&c), lane: None, chunk: None, style: Style::Simple });
     }
     bail!(
         "unsupported FASTQ name '{name}': expected simple, Illumina, or MGI naming \
@@ -160,10 +174,10 @@ pub fn find_fastqs(fastq_dir: &Path, naming: Naming) -> Result<Vec<ParsedFastq>>
                 errors.push(format!("basename collision '{name}': {} and {}", previous.display(), path.display()));
             }
             _ => {
-                basenames.insert(name, (path.clone(), resolved));
+                basenames.insert(name, (path.clone(), resolved.clone()));
             }
         }
-        match parse_fastq(&path, naming) {
+        match parse_fastq_with_resolved(&path, naming, Some(&resolved)) {
             Ok(fastq) => parsed.push(fastq),
             Err(e) => errors.push(e.to_string()),
         }

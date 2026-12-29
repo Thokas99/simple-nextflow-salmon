@@ -9,7 +9,7 @@ use std::net::TcpListener;
 use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::OnceLock;
+use std::sync::{Barrier, OnceLock};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime};
 
@@ -160,6 +160,80 @@ fn second_run_reuses_the_cache_without_hashing_or_indexing() {
     let second = index(&world.options(&salmon)).unwrap();
     assert!(second.reused);
     assert_eq!((second.hashed_files, &second.key), (0, &first.key));
+    assert_eq!(salmon_calls(&salmon).iter().filter(|c| c.starts_with("index")).count(), 1);
+}
+
+#[test]
+fn gtf_only_change_reuses_valid_index() {
+    let world = World::new();
+    let salmon = stub_salmon(&world.root, "1.10.3");
+    let first = index(&world.options(&salmon)).unwrap();
+    let gtf = world.root.join("raw").join(&reference_names(50, 14)[2]);
+    gz(&gtf, "chr1\ttest\ttranscript\t1\t4\t.\t+\t.\tgene_id \"G2\"; transcript_id \"ENST1.1\";\n");
+
+    let second = index(&world.options(&salmon)).unwrap();
+
+    assert_ne!(second.key, first.key, "full-reference identity includes the GTF");
+    assert_eq!(second.index_key, first.index_key);
+    assert!(!second.reused && second.index_reused);
+    assert!(first.cache_dir.is_dir() && second.cache_dir.is_dir());
+    assert_eq!(fs::read(first.cache_dir.join("salmon_index.log")).unwrap(), fs::read(second.cache_dir.join("salmon_index.log")).unwrap());
+    let first_manifest: Manifest = serde_json::from_slice(&fs::read(first.cache_dir.join("reference_manifest.json")).unwrap()).unwrap();
+    let second_manifest: Manifest = serde_json::from_slice(&fs::read(second.cache_dir.join("reference_manifest.json")).unwrap()).unwrap();
+    assert!(sns::reference::check_cache(&first.cache_dir, &first_manifest.identity).is_some());
+    assert!(sns::reference::check_cache(&second.cache_dir, &second_manifest.identity).is_some());
+    assert_eq!(salmon_calls(&salmon).iter().filter(|c| c.starts_with("index")).count(), 1);
+}
+
+#[test]
+fn gtf_only_change_reuses_valid_index_without_source_log() {
+    let world = World::new();
+    let salmon = stub_salmon(&world.root, "1.10.3");
+    let first = index(&world.options(&salmon)).unwrap();
+    fs::remove_file(first.cache_dir.join("salmon_index.log")).unwrap();
+    let gtf = world.root.join("raw").join(&reference_names(50, 14)[2]);
+    gz(&gtf, "chr1\ttest\ttranscript\t1\t4\t.\t+\t.\tgene_id \"G2\"; transcript_id \"ENST1.1\";\n");
+
+    let second = index(&world.options(&salmon)).unwrap();
+
+    assert_ne!(second.key, first.key, "full-reference identity includes the GTF");
+    assert_eq!(second.index_key, first.index_key);
+    assert!(!second.reused && second.index_reused);
+    assert!(first.cache_dir.is_dir() && second.cache_dir.is_dir());
+    assert!(!second.cache_dir.join("salmon_index.log").exists());
+    assert_eq!(salmon_calls(&salmon).iter().filter(|c| c.starts_with("index")).count(), 1);
+}
+
+#[test]
+fn concurrent_gtf_only_reuse_accepts_the_published_entry() {
+    let world = World::new();
+    let salmon = stub_salmon(&world.root, "1.10.3");
+    let first = index(&world.options(&salmon)).unwrap();
+    let gtf = world.root.join("raw").join(&reference_names(50, 14)[2]);
+    gz(&gtf, "chr1\ttest\ttranscript\t1\t4\t.\t+\t.\tgene_id \"G2\"; transcript_id \"ENST1.1\";\n");
+
+    let options = world.options(&salmon);
+    let paths = reference_names(50, 14).map(|name| options.reference_dir.join(name));
+    fingerprints(&paths, &options.cache_dir.join(".sha256-memo.json")).unwrap();
+    let barrier = Barrier::new(2);
+    let (left, right) = thread::scope(|scope| {
+        let left = scope.spawn(|| {
+            barrier.wait();
+            index(&options)
+        });
+        let right = scope.spawn(|| {
+            barrier.wait();
+            index(&options)
+        });
+        (left.join().unwrap(), right.join().unwrap())
+    });
+    let (left, right) = (left.unwrap(), right.unwrap());
+
+    assert_eq!(left.key, right.key);
+    assert!(left.index_reused && right.index_reused);
+    assert!(first.cache_dir.is_dir() && left.cache_dir.is_dir());
+    let manifest: Manifest = serde_json::from_slice(&fs::read(left.cache_dir.join("reference_manifest.json")).unwrap()).unwrap();
+    assert!(sns::reference::check_cache(&left.cache_dir, &manifest.identity).is_some());
     assert_eq!(salmon_calls(&salmon).iter().filter(|c| c.starts_with("index")).count(), 1);
 }
 
@@ -393,8 +467,14 @@ fn cli_builds_from_the_repository_fixtures_then_reuses() {
     };
     let (first, second) = (run(), run());
     let (e1, e2) = (String::from_utf8_lossy(&first.stderr), String::from_utf8_lossy(&second.stderr));
-    assert!(first.status.success() && e1.contains("Built immutable reference cache") && e1.contains("computed for 3 file(s)"), "{e1}");
-    assert!(second.status.success() && e2.contains("Reusing immutable reference cache") && e2.contains("computed for 0 file(s)"), "{e2}");
+    assert!(
+        first.status.success()
+            && e1.contains("Building Salmon index for reference cache")
+            && e1.contains("Built reference cache")
+            && e1.contains("computed for 3 file(s)"),
+        "{e1}"
+    );
+    assert!(second.status.success() && e2.contains("Reusing exact reference cache") && e2.contains("computed for 0 file(s)"), "{e2}");
     assert_eq!(first.stdout, second.stdout);
     let stdout = String::from_utf8(first.stdout.clone()).unwrap();
     assert_eq!(stdout.lines().count(), 1, "stdout must be the cache path alone, got {stdout:?}");

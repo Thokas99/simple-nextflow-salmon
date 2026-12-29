@@ -34,6 +34,9 @@ pub fn resolve(tool: &Path) -> Option<PathBuf> {
 /// prints the FastQC version first and its own release second, so the first line alone is not enough.
 pub fn tool_version(tool: &Path) -> Result<String> {
     let out = Command::new(tool).arg("--version").output().with_context(|| format!("cannot run '{} --version'", tool.display()))?;
+    if !out.status.success() {
+        bail!("'{} --version' failed: {}", tool.display(), String::from_utf8_lossy(&out.stderr).trim());
+    }
     let text = format!("{}\n{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
     let lines: Vec<&str> = text.lines().map(str::trim).filter(|l| !l.is_empty()).take(5).collect();
     if lines.is_empty() {
@@ -197,16 +200,14 @@ pub fn inspect(salmon: &Path, tools: &Tools) -> Report {
         })
         .collect();
     let rscript_ok = statuses.last().is_some_and(|s| s.version.is_ok());
+    let package_versions = rscript_ok.then(|| r_package_versions(&tools.rscript, &R_PACKAGES));
     let r_packages = R_PACKAGES
         .iter()
         .map(|p| {
-            let status = if !rscript_ok {
-                Err("unknown: Rscript is unavailable".to_string())
-            } else {
-                match r_package_versions(&tools.rscript, &[p]) {
-                    Ok(found) => found.into_values().next().flatten().ok_or_else(|| "not installed".to_string()),
-                    Err(e) => Err(format!("{e:#}")),
-                }
+            let status = match &package_versions {
+                None => Err("unknown: Rscript is unavailable".to_string()),
+                Some(Ok(found)) => found.get(*p).cloned().flatten().ok_or_else(|| "not installed".to_string()),
+                Some(Err(e)) => Err(format!("{e:#}")),
             };
             (p.to_string(), status)
         })
@@ -280,6 +281,38 @@ mod tests {
     use std::collections::HashMap;
 
     use super::*;
+
+    #[test]
+    fn tool_version_rejects_nonzero_exit_with_output() {
+        let root = tempfile::tempdir().unwrap();
+        let tool = root.path().join("tool");
+        fs::write(&tool, "#!/bin/sh\necho 'tool version 1.2'\nexit 1\n").unwrap();
+        fs::set_permissions(&tool, fs::Permissions::from_mode(0o755)).unwrap();
+
+        assert!(tool_version(&tool).is_err());
+    }
+
+    #[test]
+    fn inspect_queries_r_packages_once() {
+        let root = tempfile::tempdir().unwrap();
+        let rscript = root.path().join("Rscript");
+        let calls = root.path().join("calls");
+        fs::write(
+            &rscript,
+            format!(
+                "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then echo 'Rscript 4.3'; exit 0; fi\nif [ \"$1\" = \"-e\" ]; then echo call >> '{}'; printf 'tximport\\t1.2.3\\ndata.table\\t1.4.5\\n'; exit 0; fi\nexit 1\n",
+                calls.display()
+            ),
+        )
+        .unwrap();
+        fs::set_permissions(&rscript, fs::Permissions::from_mode(0o755)).unwrap();
+        let tools = Tools { fastqc: "missing-fastqc".into(), fasterp: "missing-fasterp".into(), multiqc: "missing-multiqc".into(), rscript };
+
+        let report = inspect(Path::new("missing-salmon"), &tools);
+
+        assert_eq!(report.r_packages, [("tximport".into(), Ok("1.2.3".into())), ("data.table".into(), Ok("1.4.5".into()))]);
+        assert_eq!(fs::read_to_string(calls).unwrap().lines().count(), 1);
+    }
 
     #[test]
     fn cgroup_v2_takes_the_tightest_limit_on_the_path_to_the_root() {

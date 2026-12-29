@@ -1,21 +1,21 @@
 # Quick start
 
-This page assumes `sns doctor` passes; see [Installation](installation.md). With the image, prefix each command with `apptainer exec sns.sif`.
+This quick start uses the published Apptainer image (see [Installation](installation.md)). For Pixi, replace `apptainer exec sns.sif` with `pixi run`.
 
-1. Describe the reads in a [samplesheet](inputs.md), or let `sns` discover them with `--fastq-dir`.
+1. Put FASTQs in `fastq/` for automatic discovery, or prepare a [samplesheet](inputs.md) and replace `--fastq-dir fastq` with `--samplesheet samplesheet.csv`.
 
-2. Build the Salmon index once (optional: `sns run` does the same step first). `--download` fetches the GENCODE 50 / GRCh38.p14 files and checks them against GENCODE's `MD5SUMS`:
-
-   ```bash
-   sns index --reference-dir reference/GRCh38_GENCODE/raw --download
-   ```
-
-3. Quantify:
+2. Run the pipeline. `--download` fetches the GENCODE 50 / GRCh38.p14 files and checks them against GENCODE's `MD5SUMS`:
 
    ```bash
-   sns run --samplesheet samplesheet.csv --reference-dir reference/GRCh38_GENCODE/raw --outdir results
+   apptainer exec sns.sif sns run --fastq-dir fastq --download --outdir results
    ```
 
-4. Open `results/qc/multiqc/multiqc_report.html`, then read [Outputs](outputs.md).
+3. Open `results/qc/multiqc/multiqc_report.html`, then read [Outputs](outputs.md).
+
+To build the Salmon index separately (optional; `sns run` builds it when needed):
+
+```bash
+apptainer exec sns.sif sns index --reference-dir reference/GRCh38_GENCODE/raw --download
+```
 
 Run the same command again after an interruption or a change: only the steps whose inputs changed are repeated. See [run command](run-command.md) for the options and [Resume and provenance](resume.md) for how steps are skipped.

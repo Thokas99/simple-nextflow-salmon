@@ -540,6 +540,39 @@ fn fails_naming(output: &Output, needles: &[&str]) {
 }
 
 #[test]
+fn quant_does_not_require_aggregate_only_tools() {
+    let w = World::new();
+    let indexed = w.index();
+    ok(&indexed);
+
+    let output = w.cmd(
+        "quant",
+        &["--sample", "A"],
+        &[
+            "--fastqc", "fastqc",
+            "--fasterp", "fasterp",
+            "--multiqc", "missing-multiqc",
+            "--rscript", "missing-rscript",
+        ],
+        &[],
+    );
+    ok(&output);
+
+    let run = w.cmd(
+        "run",
+        &[],
+        &[
+            "--fastqc", "fastqc",
+            "--fasterp", "fasterp",
+            "--multiqc", "missing-multiqc",
+            "--rscript", "missing-rscript",
+        ],
+        &[],
+    );
+    fails_naming(&run, &["missing-multiqc"]);
+}
+
+#[test]
 fn quant_per_sample_then_aggregate_matches_run_and_run_skips_everything() {
     let world = World::new();
     ok(&world.index());
@@ -569,6 +602,24 @@ fn quant_per_sample_then_aggregate_matches_run_and_run_skips_everything() {
     ok(&output);
     assert_eq!(world.calls().len(), before, "run after quant + aggregate must skip every step");
     assert!(String::from_utf8_lossy(&output.stderr).contains("0 step(s) ran"), "{}", String::from_utf8_lossy(&output.stderr));
+}
+
+#[test]
+fn aggregate_still_requires_aggregate_only_tools() {
+    let w = World::new();
+    ok(&w.index());
+    let output = w.cmd(
+        "aggregate",
+        &[],
+        &[
+            "--fastqc", "fastqc",
+            "--fasterp", "fasterp",
+            "--multiqc", "missing-multiqc",
+            "--rscript", "missing-rscript",
+        ],
+        &[],
+    );
+    fails_naming(&output, &["missing-multiqc"]);
 }
 
 #[test]

@@ -30,7 +30,7 @@ use crate::metrics::export_metrics;
 use crate::provenance::{self, Facts};
 use crate::reference::{IndexOptions, IndexOutcome, hex, index, locate, run_logged};
 use crate::samplesheet::{Naming, write_csv_file};
-use crate::validate::{Sheet, discover, validate};
+use crate::validate::{Sheet, discover, discover_sample, validate, validate_sample};
 
 const TXIMPORT_R: &str = include_str!("../scripts/tximport_gene_summary.R");
 const SUMMARY_R: &str = include_str!("../scripts/estimated_count_summary.R");
@@ -225,6 +225,7 @@ struct Ctx<'a> {
     root: PathBuf,
     engine: Engine,
     versions: Versions,
+    aggregate_versions: Option<AggregateVersions>,
     r_packages: BTreeMap<String, String>,
     reference: IndexOutcome,
     /// Lane order is the validator's sorted order; nothing downstream may reorder it.
@@ -235,6 +236,9 @@ struct Versions {
     salmon: String,
     fastqc: String,
     fasterp: String,
+}
+
+struct AggregateVersions {
     multiqc: String,
     r: String,
 }
@@ -246,24 +250,30 @@ struct Quant {
     salmon: Vec<Done>,
 }
 
-fn load_sheet(opts: &RunOptions) -> Result<Sheet> {
+fn load_sheet(opts: &RunOptions, only: Option<&str>) -> Result<Sheet> {
     if !Regex::new(r"^(A|[IU][SFUO][RFUO])$").expect("static regex").is_match(&opts.lib_type) {
         bail!("--lib-type '{}' is invalid; use A or a Salmon paired-end library code", opts.lib_type);
     }
     let launch_dir = std::env::current_dir()?;
     match &opts.input {
-        Input::Samplesheet(path) => validate(path, &launch_dir),
-        Input::FastqDir(dir, naming) => discover(dir, *naming),
+        Input::Samplesheet(path) => match only {
+            Some(sample) => validate_sample(path, &launch_dir, sample),
+            None => validate(path, &launch_dir),
+        },
+        Input::FastqDir(dir, naming) => match only {
+            Some(sample) => discover_sample(dir, *naming, sample),
+            None => discover(dir, *naming),
+        },
     }
 }
 
 /// The biological samples of the input, in sheet order (for `sns slurm`).
 pub fn samples(opts: &RunOptions) -> Result<Vec<String>> {
-    Ok(load_sheet(opts)?.samples.into_iter().map(|s| s.sample).collect())
+    Ok(load_sheet(opts, None)?.samples.into_iter().map(|s| s.sample).collect())
 }
 
 fn start<'a>(opts: &'a RunOptions, stage: Stage, only: Option<&str>) -> Result<Ctx<'a>> {
-    let sheet = load_sheet(opts)?;
+    let sheet = load_sheet(opts, only)?;
     if let Some(only) = only
         && !sheet.samples.iter().any(|s| s.sample == only)
     {
@@ -280,16 +290,18 @@ fn start<'a>(opts: &'a RunOptions, stage: Stage, only: Option<&str>) -> Result<C
         salmon: tool_version(&opts.index.salmon)?,
         fastqc: tool_version(&tools.fastqc)?,
         fasterp: tool_version(&tools.fasterp)?,
-        multiqc: tool_version(&tools.multiqc)?,
-        r: tool_version(&tools.rscript)?,
     };
-    let r_packages: BTreeMap<String, String> = {
+    let (aggregate_versions, r_packages) = if matches!(stage, Stage::All | Stage::Aggregate) {
+        let aggregate_versions = AggregateVersions { multiqc: tool_version(&tools.multiqc)?, r: tool_version(&tools.rscript)? };
         let found = r_package_versions(&tools.rscript, &R_PACKAGES)?;
         let absent: Vec<&str> = found.iter().filter(|(_, v)| v.is_none()).map(|(p, _)| p.as_str()).collect();
         if !absent.is_empty() {
             bail!("R package(s) not installed for {}: {}", tools.rscript.display(), absent.join(", "));
         }
-        found.into_iter().filter_map(|(p, v)| v.map(|v| (p, v))).collect()
+        let r_packages: BTreeMap<String, String> = found.into_iter().filter_map(|(p, v)| v.map(|v| (p, v))).collect();
+        (Some(aggregate_versions), r_packages)
+    } else {
+        (None, BTreeMap::new())
     };
 
     // Array tasks and `aggregate` use the finished index; only `run` may build it.
@@ -309,7 +321,7 @@ fn start<'a>(opts: &'a RunOptions, stage: Stage, only: Option<&str>) -> Result<C
         }
         per_sample.push((sample.sample.clone(), lanes));
     }
-    Ok(Ctx { opts, stage, sheet, root, engine, versions, r_packages, reference, per_sample })
+    Ok(Ctx { opts, stage, sheet, root, engine, versions, aggregate_versions, r_packages, reference, per_sample })
 }
 
 /// FastQC and fasterp for every lane, then Salmon per sample.
@@ -399,11 +411,12 @@ fn quant_steps(cx: &Ctx) -> Result<Quant> {
 
 /// tximport, summaries, metrics, MultiQC and the provenance, from the finished per-sample steps.
 fn finish(cx: Ctx, quant: Quant) -> Result<Vec<StepReport>> {
-    let Ctx { opts, sheet, root, mut engine, versions, r_packages, reference, .. } = cx;
+    let Ctx { opts, sheet, root, mut engine, versions, aggregate_versions, r_packages, reference, .. } = cx;
     // Verify-only applied to the per-sample steps; the cross-sample steps always run when stale.
     engine.verify = false;
     let (tools, salmon) = (&opts.tools, &opts.index.salmon);
-    let Versions { salmon: salmon_v, fastqc: fastqc_v, fasterp: fasterp_v, multiqc: multiqc_v, r: r_v } = versions;
+    let Versions { salmon: salmon_v, fastqc: fastqc_v, fasterp: fasterp_v } = versions;
+    let AggregateVersions { multiqc: multiqc_v, r: r_v } = aggregate_versions.expect("aggregate tools are probed for run and aggregate");
     let (fastqc_steps, fasterp_steps, salmon_steps) = (&quant.fastqc, &quant.fasterp, &quant.salmon);
     let gtf = reference.cache_dir.join("annotation.gtf.gz");
 

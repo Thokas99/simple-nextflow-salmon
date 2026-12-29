@@ -17,6 +17,7 @@ The image holds `sns` and every tool above. Apptainer 1.6 or later is required. 
 ```bash
 apptainer pull sns.sif oras://ghcr.io/thokas99/sns:0.7.0
 apptainer exec sns.sif sns doctor
+apptainer exec sns.sif sns run --fastq-dir fastq --download --outdir results
 ```
 
 To build it from a checkout instead (about 700 MB; it needs network access to conda-forge, bioconda and crates.io):

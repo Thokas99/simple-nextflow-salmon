@@ -605,21 +605,26 @@ pub fn index(opts: &IndexOptions) -> Result<IndexOutcome> {
     let key = identity.key();
     let index_key = identity.index_key();
     let cache_dir = opts.cache_dir.join(&key);
-    let reused = check_cache(&cache_dir, &identity).is_some();
-    let index_reused = if reused {
-        true
-    } else {
-        // Fail before the (hours-long) build, not after it.
-        if cache_dir.exists() {
-            bail!("{}", incomplete_entry(&cache_dir));
+    let mut reused = check_cache(&cache_dir, &identity).is_some();
+    let mut index_reused = true;
+    if !reused {
+        // Keep the lock file: removing it could let waiters lock different inodes.
+        let lock_path = opts.cache_dir.join(format!(".{index_key}.lock"));
+        let lock = File::options().write(true).create(true).truncate(false).open(&lock_path)?;
+        lock.lock().with_context(|| format!("cannot lock {}", lock_path.display()))?;
+
+        reused = check_cache(&cache_dir, &identity).is_some();
+        if !reused {
+            // Fail before the (hours-long) build, not after it.
+            if cache_dir.exists() {
+                bail!("{}", incomplete_entry(&cache_dir));
+            }
+            index_reused = reuse_index(opts, &paths, &identity, &key)?;
+            if !index_reused {
+                build(opts, &paths, &identity, &key)?;
+            }
         }
-        if reuse_index(opts, &paths, &identity, &key)? {
-            true
-        } else {
-            build(opts, &paths, &identity, &key)?;
-            false
-        }
-    };
+    }
     Ok(IndexOutcome { key, index_key, cache_dir, reused, index_reused, hashed_files })
 }
 

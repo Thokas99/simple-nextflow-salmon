@@ -100,28 +100,26 @@ fn first_lines(path: &Path, n: usize) -> io::Result<Vec<String>> {
     Ok(lines)
 }
 
-fn preflight(path: &Path) -> Option<String> {
+fn preflight(path: &Path) -> std::result::Result<String, String> {
     if fs::metadata(path).map(|m| m.len() == 0).unwrap_or(false) {
-        return Some("file is empty".into());
+        return Err("file is empty".into());
     }
-    let lines = match first_lines(path, 4) {
-        Ok(lines) => lines,
-        Err(e) => return Some(format!("cannot read first FASTQ record: {e}")),
-    };
+    let lines = first_lines(path, 4).map_err(|e| format!("cannot read first FASTQ record: {e}"))?;
     let [header, sequence, separator, quality] = [&lines[0], &lines[1], &lines[2], &lines[3]];
-    if !header.starts_with('@') {
-        Some("first FASTQ record header must start with '@'".into())
+    let problem = if !header.starts_with('@') {
+        "first FASTQ record header must start with '@'"
     } else if sequence.is_empty() {
-        Some("first FASTQ record sequence is empty".into())
+        "first FASTQ record sequence is empty"
     } else if !separator.starts_with('+') {
-        Some("first FASTQ record separator must start with '+'".into())
+        "first FASTQ record separator must start with '+'"
     } else if quality.is_empty() {
-        Some("first FASTQ record quality is empty".into())
+        "first FASTQ record quality is empty"
     } else if sequence.chars().count() != quality.chars().count() {
-        Some("first FASTQ record sequence and quality lengths differ".into())
+        "first FASTQ record sequence and quality lengths differ"
     } else {
-        None
-    }
+        return Ok(mate_id(header));
+    };
+    Err(problem.into())
 }
 
 /// First whitespace-delimited header field without the `/1`, `.2` or `_1` mate suffix.
@@ -131,22 +129,17 @@ fn mate_id(header: &str) -> String {
     MATE_SUFFIX.replace(id, "").into_owned()
 }
 
-fn first_id(path: &Path) -> io::Result<String> {
-    Ok(mate_id(&first_lines(path, 1)?[0]))
-}
-
 fn preflight_pair(r1: &Path, r2: &Path) -> Vec<String> {
+    let (a, b) = (preflight(r1), preflight(r2));
     let mut errors = Vec::new();
-    for (label, path) in [("fastq_1", r1), ("fastq_2", r2)] {
-        if let Some(problem) = preflight(path) {
-            errors.push(format!("{label}: {problem} '{}'", path.display()));
-        }
+    if let (Ok(a), Ok(b)) = (&a, &b)
+        && a != b
+    {
+        errors.push(format!("fastq_1 and fastq_2 first read identifiers differ: '{}' vs '{}'", r1.display(), r2.display()));
     }
-    if errors.is_empty() {
-        match (first_id(r1), first_id(r2)) {
-            (Ok(a), Ok(b)) if a != b => errors.push(format!("fastq_1 and fastq_2 first read identifiers differ: '{}' vs '{}'", r1.display(), r2.display())),
-            (Err(e), _) | (_, Err(e)) => errors.push(format!("cannot compare first FASTQ mate identifiers: {e}")),
-            _ => {}
+    for (label, path, result) in [("fastq_1", r1, a), ("fastq_2", r2, b)] {
+        if let Err(problem) = result {
+            errors.push(format!("{label}: {problem} '{}'", path.display()));
         }
     }
     errors

@@ -32,6 +32,7 @@ const SALMON_STUB: &str = r#"#!/bin/sh
 echo "$@" >> "$0.log"
 if [ "$1" = "--version" ]; then echo "salmon @VERSION@"; exit 0; fi
 test -e "$0.fail" && { echo "boom: stub salmon index failure" >&2; exit 2; }
+test ! -e "$0.slow" || sleep 0.3
 while [ $# -gt 0 ]; do case "$1" in -t) t=$2; shift;; -i) i=$2; shift;; -k) k=$2; shift;; esac; shift; done
 test -s "$t" || { echo "gentrome missing" >&2; exit 1; }
 cp "$t" "$0.gentrome"
@@ -135,8 +136,8 @@ fn builds_decoy_index_deletes_gentrome_and_records_its_hash() {
     let call = &salmon_calls(&salmon)[1];
     assert!(call.starts_with("index -t ") && call.contains(" -d ") && call.ends_with("-k 31 --gencode --threads 2"), "{call}");
     // No temporary build directory is left behind.
-    let leftovers: Vec<_> = fs::read_dir(world.root.join("derived")).unwrap().map(|e| e.unwrap().file_name()).collect();
-    assert_eq!(leftovers.len(), 2, "{leftovers:?}"); // the entry and the hash memo
+    let leftovers: Vec<_> = fs::read_dir(world.root.join("derived")).unwrap().map(|e| e.unwrap()).filter(|e| e.file_type().unwrap().is_dir()).collect();
+    assert_eq!(leftovers.len(), 1, "{leftovers:?}");
 }
 
 #[test]
@@ -150,6 +151,8 @@ fn a_failed_build_keeps_salmons_log_and_shows_its_tail() {
         fs::read_dir(world.root.join("derived")).unwrap().map(|e| e.unwrap().path()).filter(|p| p.to_string_lossy().ends_with(".index.log")).collect();
     assert_eq!(logs.len(), 1, "{logs:?}");
     assert!(error.contains(&logs[0].display().to_string()) && fs::read_to_string(&logs[0]).unwrap().contains("boom"));
+    fs::remove_file(world.root.join("salmon.fail")).unwrap();
+    assert!(!index(&world.options(&salmon)).unwrap().reused);
 }
 
 #[test]
@@ -202,6 +205,29 @@ fn gtf_only_change_reuses_valid_index_without_source_log() {
     assert!(first.cache_dir.is_dir() && second.cache_dir.is_dir());
     assert!(!second.cache_dir.join("salmon_index.log").exists());
     assert_eq!(salmon_calls(&salmon).iter().filter(|c| c.starts_with("index")).count(), 1);
+}
+
+#[test]
+fn concurrent_cold_calls_build_one_index() {
+    let world = World::new();
+    let salmon = stub_salmon(&world.root, "1.10.3");
+    fs::write(world.root.join("salmon.slow"), "").unwrap();
+    let options = world.options(&salmon);
+    let barrier = Barrier::new(2);
+    let [left, right] = thread::scope(|scope| {
+        let callers = [0, 1].map(|_| {
+            scope.spawn(|| {
+                barrier.wait();
+                index(&options)
+            })
+        });
+        callers.map(|caller| caller.join().unwrap())
+    });
+
+    assert_eq!(salmon_calls(&salmon).iter().filter(|c| c.starts_with("index")).count(), 1);
+    let (left, right) = (left.unwrap(), right.unwrap());
+    assert_eq!(left.cache_dir, right.cache_dir);
+    assert_ne!(left.reused, right.reused);
 }
 
 #[test]
@@ -267,8 +293,8 @@ fn duplicate_ids_fail_and_leave_no_cache() {
     gz(&world.root.join("raw").join(&reference_names(50, 14)[1]), ">chr1\nAAAA\n>ENST1.1 now a decoy too\nCC\n");
     let error = index(&world.options(&salmon)).unwrap_err().to_string();
     assert!(error.contains("Duplicate FASTA identifier: ENST1.1"), "{error}");
-    let entries: Vec<_> = fs::read_dir(world.root.join("derived")).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
-    assert_eq!(entries, [".sha256-memo.json"]);
+    let entries: Vec<_> = fs::read_dir(world.root.join("derived")).unwrap().map(|e| e.unwrap()).filter(|e| e.file_type().unwrap().is_dir()).collect();
+    assert!(entries.is_empty(), "{entries:?}");
     assert!(salmon_calls(&salmon).iter().all(|c| !c.starts_with("index")));
 }
 

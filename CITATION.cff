@@ -1,7 +1,7 @@
 cff-version: 1.2.0
 message: "If you use sns, please cite the software it orchestrates and this repository."
 title: "sns: paired-end bulk RNA-seq quantification with Salmon"
-version: "0.7.2"
+version: "0.7.3"
 date-released: 2026-12-30
 authors:
   - name: "Thokas99"

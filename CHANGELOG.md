@@ -4,6 +4,17 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ## [Unreleased]
 
+## [0.7.3] - 2026-12-30
+
+### Added
+
+- Validate an edited CSV with `sns samplesheet --check samplesheet.csv`. The command reports sample and read-pair counts and prints a run command.
+
+### Changed
+
+- Save an input snapshot for each `sns slurm` invocation. Array jobs read only their sample's CSV; aggregation uses the full snapshot. Submit using the path printed by `sns slurm`.
+- Probe the Salmon version once per `run`, `quant`, or `aggregate` process without changing the reference cache identity.
+
 ## [0.7.2] - 2026-12-30
 
 ### Fixed

@@ -15,7 +15,7 @@
 The image includes `sns` and every tool listed above. Use Apptainer 1.6 or later on Linux x86-64:
 
 ```bash
-apptainer pull sns.sif oras://ghcr.io/thokas99/sns:0.7.2 &&
+apptainer pull sns.sif oras://ghcr.io/thokas99/sns:0.7.3 &&
 apptainer exec sns.sif sns doctor
 ```
 

@@ -18,10 +18,10 @@ The Apptainer image and pixi environment provide the tools the CLI runs.
 
 ## Install
 
-On Linux x86-64 with [Apptainer](https://apptainer.org/) 1.6 or later, pull the v0.7.2 image:
+On Linux x86-64 with [Apptainer](https://apptainer.org/) 1.6 or later, pull the v0.7.3 image:
 
 ```bash
-apptainer pull sns.sif oras://ghcr.io/thokas99/sns:0.7.2 &&
+apptainer pull sns.sif oras://ghcr.io/thokas99/sns:0.7.3 &&
 apptainer exec sns.sif sns doctor
 ```
 

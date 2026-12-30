@@ -1,0 +1,100 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 1120" role="img" aria-labelledby="workflow-title workflow-desc">
+  <title id="workflow-title">sns paired-end RNA-seq workflow</title>
+  <desc id="workflow-desc">A vertical workflow: validate paired FASTQ files and sample lanes, run FastQC-Rust and fasterp on each lane, optionally pass trimmed reads onward, reuse or build a Salmon index, quantify each sample across all its lanes, then create transcript estimates, gene-level estimates, and quality-control reports. The workflow does not perform differential-expression testing.</desc>
+  <style>
+    :root { color-scheme: light dark; }
+    svg { color: #172b3a; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+    .panel { fill: #f3f7fa; stroke: #8da3b3; }
+    .input { fill: #e8f3fb; stroke: #4b7f9f; }
+    .qc { fill: #edf5f0; stroke: #53836a; }
+    .ref { fill: #f4effa; stroke: #80649b; }
+    .quant { fill: #fff3e5; stroke: #a56d29; }
+    .out { fill: #eef2f8; stroke: #647a99; }
+    .muted { fill: #536575; }
+    .ink { fill: #172b3a; }
+    .edge { stroke: #43596a; }
+    .rule { stroke: #a8b7c1; }
+    text { fill: currentColor; }
+    .box { stroke-width: 1.6; }
+    .arrow { fill: none; stroke: #43596a; stroke-width: 2; marker-end: url(#arrow); }
+    .arrowhead { fill: #43596a; }
+    .dash { stroke-dasharray: 5 5; }
+    @media (prefers-color-scheme: dark) {
+      svg { color: #e8f0f5; }
+      .panel { fill: #1b2933; stroke: #607989; }
+      .input { fill: #1a3444; stroke: #70b6dc; }
+      .qc { fill: #1d342a; stroke: #7bc797; }
+      .ref { fill: #30243b; stroke: #c1a0df; }
+      .quant { fill: #3a2b1d; stroke: #e4ad67; }
+      .out { fill: #222d3c; stroke: #9db4d4; }
+      .muted { fill: #b6c6d0; }
+      .ink { fill: #e8f0f5; }
+      .edge { stroke: #b6c6d0; }
+      .rule { stroke: #526673; }
+      .arrow { stroke: #b6c6d0; }
+      .arrowhead { fill: #b6c6d0; }
+    }
+  </style>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#43596a" class="arrowhead" />
+    </marker>
+  </defs>
+
+  <text x="360" y="42" text-anchor="middle" font-size="25" font-weight="700">Paired-end RNA-seq workflow</text>
+  <text x="360" y="68" text-anchor="middle" font-size="14" class="muted">sns · validation, per-lane QC, per-sample quantification</text>
+
+  <rect x="110" y="92" width="500" height="80" rx="14" class="box input" />
+  <text x="360" y="121" text-anchor="middle" font-size="18" font-weight="700">Paired FASTQ inputs</text>
+  <text x="360" y="146" text-anchor="middle" font-size="14">R1 + R2 for each lane · sample IDs group lanes</text>
+  <path d="M360 172 V196" class="arrow" />
+
+  <rect x="110" y="200" width="500" height="68" rx="14" class="box panel" />
+  <text x="360" y="228" text-anchor="middle" font-size="17" font-weight="700">Validate pairs and samplesheet</text>
+  <text x="360" y="250" text-anchor="middle" font-size="13" class="muted">Check paired files and group technical lanes by sample</text>
+  <path d="M360 268 V293" class="arrow" />
+
+  <rect x="56" y="298" width="608" height="185" rx="16" class="box panel" />
+  <text x="360" y="326" text-anchor="middle" font-size="17" font-weight="700">For every validated lane (R1 + R2)</text>
+  <rect x="84" y="344" width="250" height="74" rx="12" class="box qc" />
+  <text x="209" y="373" text-anchor="middle" font-size="16" font-weight="700">FastQC-Rust</text>
+  <text x="209" y="396" text-anchor="middle" font-size="13" class="muted">inspect original reads</text>
+  <rect x="386" y="344" width="250" height="74" rx="12" class="box qc" />
+  <text x="511" y="373" text-anchor="middle" font-size="16" font-weight="700">fasterp</text>
+  <text x="511" y="396" text-anchor="middle" font-size="13" class="muted">QC · optional trimming</text>
+  <text x="360" y="451" text-anchor="middle" font-size="13" class="muted">QC runs on original reads; trim output is used only with --trim</text>
+  <path d="M664 391 H690 V738 H615" class="arrow" />
+
+  <rect x="56" y="516" width="608" height="135" rx="16" class="box panel" />
+  <text x="360" y="544" text-anchor="middle" font-size="17" font-weight="700">Salmon index · shared reference</text>
+  <rect x="82" y="560" width="248" height="66" rx="12" class="box ref" />
+  <text x="206" y="586" text-anchor="middle" font-size="15" font-weight="700">Matching cached index</text>
+  <text x="206" y="608" text-anchor="middle" font-size="12" class="muted">reuse</text>
+  <rect x="390" y="560" width="248" height="66" rx="12" class="box ref" />
+  <text x="514" y="586" text-anchor="middle" font-size="15" font-weight="700">Otherwise build index</text>
+  <text x="514" y="608" text-anchor="middle" font-size="12" class="muted">from reference files</text>
+  <path d="M206 626 V681" class="arrow" />
+  <path d="M514 626 V681" class="arrow" />
+
+  <rect x="110" y="686" width="500" height="104" rx="14" class="box quant" />
+  <text x="360" y="718" text-anchor="middle" font-size="18" font-weight="700">Salmon quant · once per sample</text>
+  <text x="360" y="744" text-anchor="middle" font-size="14">All lanes for that sample + shared index</text>
+  <text x="360" y="768" text-anchor="middle" font-size="13" class="muted">original pairs by default · trimmed pairs with --trim</text>
+  <path d="M360 790 V817" class="arrow" />
+
+  <rect x="56" y="822" width="608" height="192" rx="16" class="box panel" />
+  <text x="360" y="850" text-anchor="middle" font-size="17" font-weight="700">Estimates and run reports</text>
+  <rect x="82" y="870" width="248" height="58" rx="11" class="box out" />
+  <text x="206" y="895" text-anchor="middle" font-size="15" font-weight="700">Transcript estimates</text>
+  <text x="206" y="915" text-anchor="middle" font-size="12" class="muted">Salmon quant.sf</text>
+  <rect x="390" y="870" width="248" height="58" rx="11" class="box out" />
+  <text x="514" y="895" text-anchor="middle" font-size="15" font-weight="700">Gene-level estimates</text>
+  <text x="514" y="915" text-anchor="middle" font-size="12" class="muted">tximport</text>
+  <path d="M330 899 H386" class="arrow" />
+  <path d="M514 928 V950" class="arrow" />
+  <rect x="145" y="954" width="430" height="42" rx="10" class="box out" />
+  <text x="360" y="981" text-anchor="middle" font-size="14" font-weight="600">Count summaries · MultiQC report · provenance</text>
+
+  <path d="M360 1014 V1036" class="rule" stroke-width="1.5" />
+  <text x="360" y="1060" text-anchor="middle" font-size="13" font-weight="600">Quantification and QC only — no differential-expression testing</text>
+</svg>

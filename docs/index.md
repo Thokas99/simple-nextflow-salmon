@@ -4,20 +4,18 @@
 
 `sns` is one Rust binary that runs these tools and records what it ran. The tools themselves come from an Apptainer image or a pixi environment.
 
-## Where to start
+## Choose a path
 
-- **Getting started.** [Installation](installation.md), then the [Quick start](quickstart.md).
-- **Commands.** One page per command, each ending with its full `--help` output: [doctor](doctor-command.md), [samplesheet](samplesheet-command.md), [index](index-command.md), [run](run-command.md) and [slurm](slurm-command.md) (which also covers `quant` and `aggregate`).
-- **Guides.** [FASTQs and samplesheets](inputs.md), [Reference cache](reference-cache.md), [Resume and provenance](resume.md), [Outputs](outputs.md) and [Troubleshooting](troubleshooting.md).
+- **Run your first analysis:** start with [Installation](installation.md), then follow the [Quick start](quickstart.md).
+- **Prepare inputs:** see [FASTQs and samplesheets](inputs.md); the [samplesheet command](samplesheet-command.md) documents its accepted format.
+- **Run or inspect a command:** use the full help references for [doctor](doctor-command.md), [samplesheet](samplesheet-command.md), [index](index-command.md), [run](run-command.md), and [slurm](slurm-command.md), which also covers `quant` and `aggregate`.
+- **Find or interpret results:** see [Outputs](outputs.md), [Resume and provenance](resume.md), and [Reference cache](reference-cache.md).
+- **Troubleshoot:** start with [Troubleshooting](troubleshooting.md).
+- **Run on Slurm:** review the [experimental Slurm guide](slurm-command.md).
 
-## What a run does
+![Workflow from FASTQ input through read QC, Salmon quantification, tximport gene-level estimates, and a MultiQC report.](assets/workflow.svg)
 
-1. Validates the samplesheet before any tool starts.
-2. Builds or reuses the Salmon index.
-3. Runs FastQC-Rust and fasterp per read pair; fasterp only reports unless `--trim` is set.
-4. Runs Salmon per sample, with all lanes of a sample together.
-5. Imports the estimates with tximport, writes summaries and metrics, and builds the MultiQC report.
-6. Writes `pipeline_info/run_provenance.json` with the command, versions, reference identity and result checksums.
+The workflow validates the samplesheet before tools start, builds or reuses the Salmon index, runs FastQC-Rust and fasterp per read pair (fasterp only reports unless `--trim` is set), runs Salmon per sample with all lanes together, then imports estimates with tximport, writes summaries and metrics, creates the MultiQC report, and records the command, versions, reference identity and result checksums in `pipeline_info/run_provenance.json`.
 
 ## Limits
 

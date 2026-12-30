@@ -27,25 +27,24 @@ apptainer exec sns.sif sns doctor
 
 `sns doctor` reports tool versions and available resources. For build requirements or the locked [pixi](https://pixi.sh) alternative, see [Installation](https://thokas99.github.io/simple-nextflow-salmon/installation/).
 
-## Use
+## First run
 
 ```bash
 apptainer exec sns.sif sns run --fastq-dir fastq --download --outdir results
 ```
 
-- `--fastq-dir` pairs FASTQs by filename. Use `--samplesheet` (`sample,fastq_1,fastq_2`) to specify the pairs. `sns` treats repeated sample IDs as technical lanes of one library.
-- `--download` fetches the GENCODE files and verifies them against GENCODE's `MD5SUMS`. The first run builds the Salmon index if it is not cached. The full human index build used 32 GB of memory in v0.6.
-- Rerun the same command to reuse the index and skip steps whose tools, parameters and inputs have not changed.
+`sns` pairs FASTQs by filename; use `--samplesheet` (`sample,fastq_1,fastq_2`) to specify pairs. Repeated sample IDs are treated as technical lanes of one library. `--download` fetches the GENCODE files and verifies them against GENCODE's `MD5SUMS`. The first run builds the Salmon index if it is not cached; the full human index build used 32 GB of memory in v0.6.
 
-Open `results/qc/multiqc/multiqc_report.html` first. Estimates are in `results/salmon/` (transcripts) and `results/tximport/` (genes), and `results/pipeline_info/run_provenance.json` records the versions, parameters and result checksums.
+Start with `results/qc/multiqc/multiqc_report.html`. Transcript estimates are in `results/salmon/`, gene estimates in `results/tximport/`, and `results/pipeline_info/run_provenance.json` records versions, parameters and result checksums. Rerunning the same command reuses the index and skips steps whose tools, parameters and inputs have not changed.
 
-## Details
+![Workflow from FASTQ input through read QC, Salmon quantification, tximport gene-level estimates, and a MultiQC report.](docs/assets/workflow.svg)
 
-| Section | Pages |
-| --- | --- |
-| Getting started | [Installation](https://thokas99.github.io/simple-nextflow-salmon/installation/), [Quick start](https://thokas99.github.io/simple-nextflow-salmon/quickstart/) |
-| Commands | [doctor](https://thokas99.github.io/simple-nextflow-salmon/doctor-command/), [samplesheet](https://thokas99.github.io/simple-nextflow-salmon/samplesheet-command/), [index](https://thokas99.github.io/simple-nextflow-salmon/index-command/), [run](https://thokas99.github.io/simple-nextflow-salmon/run-command/), [slurm](https://thokas99.github.io/simple-nextflow-salmon/slurm-command/) |
-| Guides | [FASTQs and samplesheets](https://thokas99.github.io/simple-nextflow-salmon/inputs/), [Reference cache](https://thokas99.github.io/simple-nextflow-salmon/reference-cache/), [Resume and provenance](https://thokas99.github.io/simple-nextflow-salmon/resume/), [Outputs](https://thokas99.github.io/simple-nextflow-salmon/outputs/), [Troubleshooting](https://thokas99.github.io/simple-nextflow-salmon/troubleshooting/) |
+## Documentation
+
+- [Quick start](https://thokas99.github.io/simple-nextflow-salmon/quickstart/) for setup and a guided first run
+- [Command reference](https://thokas99.github.io/simple-nextflow-salmon/run-command/) for run options
+- [Inputs](https://thokas99.github.io/simple-nextflow-salmon/inputs/) and [outputs](https://thokas99.github.io/simple-nextflow-salmon/outputs/)
+- [Troubleshooting](https://thokas99.github.io/simple-nextflow-salmon/troubleshooting/)
 
 ## Status and limits
 

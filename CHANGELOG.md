@@ -4,6 +4,16 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ## [Unreleased]
 
+## [0.7.2] - 2026-12-30
+
+### Fixed
+
+- Prevent concurrent runs from building the same Salmon index twice on an empty cache.
+
+### Changed
+
+- Read each FASTQ's first record once for format and mate-ID checks. Keep whole-samplesheet validation unchanged.
+
 ## [0.7.1] - 2026-12-29
 
 ### Changed

@@ -5,7 +5,7 @@ mod common;
 use std::fs;
 use std::process::Command;
 
-use common::touch;
+use common::{touch, write_fastq};
 use sns::samplesheet::{Naming, build_rows, find_fastqs};
 use tempfile::tempdir;
 
@@ -66,6 +66,47 @@ fn missing_collision_and_ambiguous_fail() {
         let outcome = find_fastqs(dir.path(), Naming::Auto).and_then(|f| build_rows(&f, false));
         assert!(outcome.is_err(), "{name} should fail");
     }
+}
+
+#[test]
+fn check_validates_sheet_and_reports_counts_without_rewriting_it() {
+    let dir = tempdir().unwrap();
+    for lane in ["L001", "L002"] {
+        for mate in [1, 2] {
+            write_fastq(&dir.path().join(format!("P_{lane}_R{mate}.fastq.gz")), &format!("P/{mate}"));
+        }
+    }
+    let sheet = dir.path().join("my team's samples.csv");
+    fs::write(&sheet, "sample,fastq_1,fastq_2\nP,P_L001_R1.fastq.gz,P_L001_R2.fastq.gz\nP,P_L002_R1.fastq.gz,P_L002_R2.fastq.gz\n").unwrap();
+
+    let check = || Command::new(env!("CARGO_BIN_EXE_sns")).current_dir(dir.path()).args(["samplesheet", "my team's samples.csv", "--check"]).output().unwrap();
+    let result = check();
+
+    assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
+    assert!(result.stderr.is_empty());
+    let stdout = String::from_utf8(result.stdout).unwrap();
+    assert!(stdout.contains("1 sample"), "{stdout}");
+    assert!(stdout.contains("2 FASTQ pairs"), "{stdout}");
+    assert!(stdout.contains("sns run --samplesheet 'my team'\\''s samples.csv'"), "{stdout}");
+    assert_eq!(
+        fs::read_to_string(&sheet).unwrap(),
+        "sample,fastq_1,fastq_2\nP,P_L001_R1.fastq.gz,P_L001_R2.fastq.gz\nP,P_L002_R1.fastq.gz,P_L002_R2.fastq.gz\n"
+    );
+    fs::remove_file(dir.path().join("P_L002_R2.fastq.gz")).unwrap();
+    let result = check();
+    assert!(!result.status.success());
+    assert!(String::from_utf8_lossy(&result.stderr).contains("file not found"));
+}
+
+#[test]
+fn check_rejects_generation_options() {
+    let dir = tempdir().unwrap();
+    let sheet = dir.path().join("samples.csv");
+    fs::write(&sheet, "sample,fastq_1,fastq_2\n").unwrap();
+
+    let result = Command::new(env!("CARGO_BIN_EXE_sns")).arg("samplesheet").arg(&sheet).args(["--check", "--dry-run"]).output().unwrap();
+
+    assert!(!result.status.success());
 }
 
 #[test]

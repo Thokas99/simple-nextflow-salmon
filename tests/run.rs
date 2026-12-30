@@ -601,6 +601,28 @@ fn sha(path: &Path) -> String {
 }
 
 #[test]
+fn run_reuses_its_salmon_version_probe_for_reference_identity() {
+    let world = World::new();
+    ok(&world.sns(&[], &[]));
+
+    let calls_file = world.root.join("calls.log");
+    let count_probes = || fs::read_to_string(&calls_file).unwrap().lines().filter(|line| *line == "salmon --version").count();
+    assert_eq!(count_probes(), 1);
+
+    let key = world.full_reference_key();
+    let cache = world.root.join("derived").join(&key);
+    let manifest: serde_json::Value = serde_json::from_slice(&fs::read(cache.join("reference_manifest.json")).unwrap()).unwrap();
+    let info: serde_json::Value = serde_json::from_slice(&fs::read(cache.join("salmon_index/info.json")).unwrap()).unwrap();
+    assert_eq!(manifest["salmon_version"], "2.13.0");
+    assert_eq!(info["salmon_version"], manifest["salmon_version"]);
+
+    ok(&world.cmd("quant", &["--sample", "A"], &[], &[]));
+    assert_eq!(count_probes(), 2);
+    ok(&world.cmd("aggregate", &[], &[], &[]));
+    assert_eq!(count_probes(), 3);
+}
+
+#[test]
 fn provenance_records_the_run_and_vouches_for_the_result_files() {
     let world = World::new();
     ok(&world.sns(&["--lib-type", "ISR"], &[("PIXI_ENVIRONMENT_NAME", "default")]));
@@ -830,9 +852,23 @@ fn generated_slurm_scripts_run_the_pipeline_and_submit_in_dependency_order() {
     let output = world.cmd("slurm", &[], &["--slurm-dir", slurm.to_str().unwrap(), "--partition", "batch"], &[]);
     ok(&output);
     let submit = PathBuf::from(String::from_utf8(output.stdout).unwrap().trim());
-    assert_eq!(fs::read_to_string(slurm.join("samples.txt")).unwrap(), "A\nB\n");
-    let quant_script = fs::read_to_string(slurm.join("quant.sbatch")).unwrap();
+    let generation = submit.parent().unwrap().to_path_buf();
+    assert!(generation.starts_with(slurm.join("generations")));
+    assert_eq!(fs::read_to_string(generation.join("samples.txt")).unwrap(), "A\nB\n");
+    let full_sheet = fs::read_to_string(generation.join("samplesheet.csv")).unwrap();
+    assert!(full_sheet.contains(&format!("\"{}/fq/", world.root.display())), "{full_sheet}");
+    let sample_a = fs::read_to_string(generation.join("samples/A.csv")).unwrap();
+    assert_eq!(sample_a.lines().count(), 3, "{sample_a}");
+    assert!(sample_a.lines().skip(1).all(|row| row.starts_with("\"A\",")), "{sample_a}");
+    assert!(generation.join("samples/B.csv").is_file());
+    let quant_script = fs::read_to_string(generation.join("quant.sbatch")).unwrap();
     assert!(quant_script.contains("#SBATCH --array=1-2") && quant_script.contains("#SBATCH --partition=batch"), "{quant_script}");
+    let old_sheet = world.root.join("samples.csv");
+    let later_r1 = world.root.join("later/B_R1.fastq");
+    let later_r2 = world.root.join("later/B_R2.fastq");
+    write_fastq(&later_r1, "B/1");
+    write_fastq(&later_r2, "B/2");
+    fs::write(&old_sheet, format!("sample,fastq_1,fastq_2\nB,{},{}\n", later_r1.display(), later_r2.display())).unwrap();
 
     // submit.sh with a stub sbatch: ids are chained index -> array -> aggregate.
     let stub_sbatch = world.root.join("sbatch-bin");
@@ -853,7 +889,7 @@ fn generated_slurm_scripts_run_the_pipeline_and_submit_in_dependency_order() {
     // The scripts themselves, as a Slurm node would run them.
     let run_script = |name: &str, task: Option<&str>| {
         let mut cmd = Command::new("bash");
-        cmd.arg(slurm.join(name)).env("SLURM_CPUS_PER_TASK", "4");
+        cmd.arg(generation.join(name)).env("SLURM_CPUS_PER_TASK", "4");
         if let Some(task) = task {
             cmd.env("SLURM_ARRAY_TASK_ID", task);
         }
@@ -863,7 +899,14 @@ fn generated_slurm_scripts_run_the_pipeline_and_submit_in_dependency_order() {
     run_script("quant.sbatch", Some("1"));
     run_script("quant.sbatch", Some("2"));
     run_script("aggregate.sbatch", None);
-    let before = world.calls().len();
-    ok(&world.sns(&[], &[]));
-    assert_eq!(world.calls().len(), before, "run after the generated scripts must skip every step");
+    assert!(world.out().join("salmon/A/quant.sf").is_file(), "old generation still quantifies A after source changes");
+
+    let new_output = world.cmd("slurm", &[], &["--slurm-dir", slurm.to_str().unwrap(), "--partition", "batch"], &[]);
+    ok(&new_output);
+    let new_submit = PathBuf::from(String::from_utf8(new_output.stdout).unwrap().trim());
+    assert_ne!(new_submit, submit, "each invocation needs its own snapshot");
+    let new_generation = new_submit.parent().unwrap();
+    assert_eq!(fs::read_to_string(new_generation.join("samples.txt")).unwrap(), "B\n");
+    assert_eq!(fs::read_to_string(generation.join("samples.txt")).unwrap(), "A\nB\n");
+    assert_eq!(fs::read_to_string(generation.join("samplesheet.csv")).unwrap(), full_sheet);
 }

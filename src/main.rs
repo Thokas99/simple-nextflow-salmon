@@ -6,7 +6,7 @@ use anyhow::{Result, bail};
 use clap::{Args, Parser, Subcommand};
 use sns::doctor::inspect;
 use sns::reference::{DEFAULT_BASE_URL, DEFAULT_STALL_TIMEOUT, IndexOptions, index};
-use sns::run::{Input, RunOptions, StepReport, Tools, aggregate, quant, run, samples};
+use sns::run::{Input, RunOptions, StepReport, Tools, aggregate, load_sheet, quant, run};
 use sns::samplesheet::{Naming, build_rows, find_fastqs, write_csv, write_csv_file};
 use sns::slurm::{SlurmOptions, write_scripts};
 
@@ -19,9 +19,9 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Create a lane-aware sample,fastq_1,fastq_2 CSV from a FASTQ directory
+    /// Create a lane-aware samplesheet from FASTQs, or validate an edited samplesheet
     Samplesheet {
-        /// Directory searched recursively for FASTQs
+        /// FASTQ directory to scan, or CSV samplesheet when --check is set
         fastq_dir: PathBuf,
         #[arg(short, long, default_value = "samplesheet.csv")]
         out: PathBuf,
@@ -36,6 +36,9 @@ enum Command {
         /// Replace an existing output samplesheet
         #[arg(long)]
         overwrite: bool,
+        /// Validate an existing samplesheet CSV instead of generating one
+        #[arg(long, conflicts_with_all = ["out", "fastq_naming", "lanes_as_samples", "dry_run", "overwrite"])]
+        check: bool,
     },
     /// Build (or reuse) the immutable full-decoy Salmon index for a GENCODE release
     Index(ReferenceArgs),
@@ -187,7 +190,19 @@ impl ReferenceArgs {
 
 fn main() -> Result<()> {
     match Cli::parse().command {
-        Command::Samplesheet { fastq_dir, out, fastq_naming, lanes_as_samples, dry_run, overwrite } => {
+        Command::Samplesheet { fastq_dir, out, fastq_naming, lanes_as_samples, dry_run, overwrite, check } => {
+            if check {
+                let launch_dir = std::env::current_dir()?;
+                let sheet = sns::validate::validate(&fastq_dir, &launch_dir)?;
+                let samples = sheet.biological_samples();
+                println!(
+                    "Validated {samples} {} and {} FASTQ pairs. Next: sns run --samplesheet '{}'",
+                    if samples == 1 { "sample" } else { "samples" },
+                    sheet.fastq_pairs(),
+                    fastq_dir.to_string_lossy().replace('\'', "'\\''")
+                );
+                return Ok(());
+            }
             if !fastq_dir.is_dir() {
                 bail!("FASTQ directory does not exist: {}", fastq_dir.display());
             }
@@ -236,9 +251,9 @@ fn main() -> Result<()> {
         }
         Command::Slurm { run: args, slurm } => {
             let opts = args.into_options()?;
-            let samples = samples(&opts)?;
-            let submit = write_scripts(&opts, &samples, &slurm)?;
-            eprintln!("{} sample(s); scripts in {}", samples.len(), slurm.slurm_dir.display());
+            let sheet = load_sheet(&opts, None)?;
+            let submit = write_scripts(&opts, &sheet, &slurm)?;
+            eprintln!("{} sample(s); scripts in {}", sheet.biological_samples(), submit.parent().expect("submit script has a parent").display());
             println!("{}", submit.display());
         }
         Command::Doctor { salmon, tools } => {

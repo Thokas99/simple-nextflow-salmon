@@ -25,10 +25,10 @@ use regex::Regex;
 use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
 
-use crate::doctor::{R_PACKAGES, environment, r_package_versions, resolve, tool_version};
+use crate::doctor::{R_PACKAGES, environment, r_package_versions, resolve, tool_version, tool_version_probe};
 use crate::metrics::export_metrics;
 use crate::provenance::{self, Facts};
-use crate::reference::{IndexOptions, IndexOutcome, hex, index, locate, run_logged};
+use crate::reference::{IndexOptions, IndexOutcome, hex, index_with_probe, locate_with_probe, run_logged};
 use crate::samplesheet::{Naming, write_csv_file};
 use crate::validate::{Sheet, discover, discover_sample, validate, validate_sample};
 
@@ -295,7 +295,7 @@ struct Quant {
     salmon: Vec<Done>,
 }
 
-fn load_sheet(opts: &RunOptions, only: Option<&str>) -> Result<Sheet> {
+pub fn load_sheet(opts: &RunOptions, only: Option<&str>) -> Result<Sheet> {
     if !Regex::new(r"^(A|[IU][SFUO][RFUO])$").expect("static regex").is_match(&opts.lib_type) {
         bail!("--lib-type '{}' is invalid; use A or a Salmon paired-end library code", opts.lib_type);
     }
@@ -312,11 +312,6 @@ fn load_sheet(opts: &RunOptions, only: Option<&str>) -> Result<Sheet> {
     }
 }
 
-/// The biological samples of the input, in sheet order (for `sns slurm`).
-pub fn samples(opts: &RunOptions) -> Result<Vec<String>> {
-    Ok(load_sheet(opts, None)?.samples.into_iter().map(|s| s.sample).collect())
-}
-
 fn start<'a>(opts: &'a RunOptions, stage: Stage, only: Option<&str>) -> Result<Ctx<'a>> {
     let sheet = load_sheet(opts, only)?;
     if let Some(only) = only
@@ -331,7 +326,8 @@ fn start<'a>(opts: &'a RunOptions, stage: Stage, only: Option<&str>) -> Result<C
         Engine { root: root.clone(), force: opts.force, verify: stage == Stage::Aggregate, missing: Mutex::new(Vec::new()), reports: Mutex::new(Vec::new()) };
 
     let tools = &opts.tools;
-    let versions = Versions { salmon: tool_version(&opts.index.salmon)?, fastqc: tool_version(&tools.fastqc)?, fasterp: tool_version(&tools.fasterp)? };
+    let (salmon_probe, salmon_version) = tool_version_probe(&opts.index.salmon)?;
+    let versions = Versions { salmon: salmon_version, fastqc: tool_version(&tools.fastqc)?, fasterp: tool_version(&tools.fasterp)? };
     let (aggregate_versions, r_packages) = if matches!(stage, Stage::All | Stage::Aggregate) {
         let aggregate_versions = AggregateVersions { multiqc: tool_version(&tools.multiqc)?, r: tool_version(&tools.rscript)? };
         let found = r_package_versions(&tools.rscript, &R_PACKAGES)?;
@@ -346,7 +342,8 @@ fn start<'a>(opts: &'a RunOptions, stage: Stage, only: Option<&str>) -> Result<C
     };
 
     // Array tasks and `aggregate` use the finished index; only `run` may build it.
-    let reference = if stage == Stage::All { index(&opts.index)? } else { locate(&opts.index)? };
+    let reference =
+        if stage == Stage::All { index_with_probe(&opts.index, Some(&salmon_probe))? } else { locate_with_probe(&opts.index, Some(&salmon_probe))? };
 
     let mut per_sample: Vec<(String, Vec<Lane>)> = Vec::new();
     for sample in sheet.samples.iter().filter(|s| only.is_none_or(|o| o == s.sample)) {

@@ -33,16 +33,22 @@ pub fn resolve(tool: &Path) -> Option<PathBuf> {
 /// Every non-empty line of `<tool> --version` (stdout and stderr), joined with ` | `. FastQC-Rust
 /// prints the FastQC version first and its own release second, so the first line alone is not enough.
 pub fn tool_version(tool: &Path) -> Result<String> {
+    tool_version_probe(tool).map(|(_, display)| display)
+}
+
+/// Raw output preserves tool-specific parsing; display matches `tool_version`.
+pub(crate) fn tool_version_probe(tool: &Path) -> Result<(String, String)> {
     let out = Command::new(tool).arg("--version").output().with_context(|| format!("cannot run '{} --version'", tool.display()))?;
     if !out.status.success() {
         bail!("'{} --version' failed: {}", tool.display(), String::from_utf8_lossy(&out.stderr).trim());
     }
-    let text = format!("{}\n{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
-    let lines: Vec<&str> = text.lines().map(str::trim).filter(|l| !l.is_empty()).take(5).collect();
+    let raw = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    let display_text = format!("{}\n{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    let lines: Vec<&str> = display_text.lines().map(str::trim).filter(|l| !l.is_empty()).take(5).collect();
     if lines.is_empty() {
         bail!("'{} --version' printed nothing", tool.display());
     }
-    Ok(lines.join(" | "))
+    Ok((raw, lines.join(" | ")))
 }
 
 /// Installed version of each R package; `None` when the package is not installed.

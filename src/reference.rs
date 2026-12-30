@@ -424,6 +424,10 @@ fn build_gentrome(paths: &[PathBuf; 3], dir: &Path) -> Result<(String, u64, u64,
 pub fn salmon_version(salmon: &Path) -> Result<String> {
     let out = Command::new(salmon).arg("--version").output().with_context(|| format!("cannot run '{} --version'", salmon.display()))?;
     let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    salmon_version_from_text(&text, salmon)
+}
+
+fn salmon_version_from_text(text: &str, salmon: &Path) -> Result<String> {
     text.lines().find_map(|l| l.split_whitespace().last()).map(str::to_string).ok_or_else(|| anyhow!("'{} --version' printed nothing", salmon.display()))
 }
 
@@ -578,8 +582,8 @@ fn build(opts: &IndexOptions, paths: &[PathBuf; 3], identity: &Identity, key: &s
 
 /// Ensure an immutable index for these inputs exists, building it when absent.
 /// The cache identity of the reference files in `paths` for these options, and how many files were hashed.
-fn identity_of(opts: &IndexOptions, paths: &[PathBuf; 3]) -> Result<(Identity, usize)> {
-    let salmon_version = salmon_version(&opts.salmon)?;
+fn identity_of(opts: &IndexOptions, paths: &[PathBuf; 3], probe_text: Option<&str>) -> Result<(Identity, usize)> {
+    let salmon_version = probe_text.map(|text| salmon_version_from_text(text, &opts.salmon)).unwrap_or_else(|| salmon_version(&opts.salmon))?;
     let ([transcript_sha256, genome_sha256, gtf_sha256], hashed_files) = fingerprints(paths, &opts.cache_dir.join(MEMO_FILE))?;
     let identity = Identity {
         schema: 1,
@@ -596,12 +600,16 @@ fn identity_of(opts: &IndexOptions, paths: &[PathBuf; 3]) -> Result<(Identity, u
 }
 
 pub fn index(opts: &IndexOptions) -> Result<IndexOutcome> {
+    index_with_probe(opts, None)
+}
+
+pub(crate) fn index_with_probe(opts: &IndexOptions, probe_text: Option<&str>) -> Result<IndexOutcome> {
     if !(1..=31).contains(&opts.salmon_k) || opts.salmon_k.is_multiple_of(2) {
         bail!("salmon k must be an odd integer from 1 to 31");
     }
     let paths = ensure_references(opts)?;
     fs::create_dir_all(&opts.cache_dir)?;
-    let (identity, hashed_files) = identity_of(opts, &paths)?;
+    let (identity, hashed_files) = identity_of(opts, &paths, probe_text)?;
     let key = identity.key();
     let index_key = identity.index_key();
     let cache_dir = opts.cache_dir.join(&key);
@@ -631,6 +639,10 @@ pub fn index(opts: &IndexOptions) -> Result<IndexOutcome> {
 /// The existing cache entry for these options. It never downloads and never builds: the array tasks
 /// of `sns slurm` must not start N concurrent multi-hour builds because the index job failed.
 pub fn locate(opts: &IndexOptions) -> Result<IndexOutcome> {
+    locate_with_probe(opts, None)
+}
+
+pub(crate) fn locate_with_probe(opts: &IndexOptions, probe_text: Option<&str>) -> Result<IndexOutcome> {
     let paths = reference_names(opts.gencode_release, opts.genome_patch).map(|n| opts.reference_dir.join(n));
     if let Some(missing) = paths.iter().find(|p| !is_nonempty_file(p)) {
         bail!("reference file is missing or empty: {}; run `sns index` first", missing.display());
@@ -638,7 +650,7 @@ pub fn locate(opts: &IndexOptions) -> Result<IndexOutcome> {
     if !opts.cache_dir.is_dir() {
         bail!("no index cache at {}; run `sns index` first", opts.cache_dir.display());
     }
-    let (identity, hashed_files) = identity_of(opts, &paths)?;
+    let (identity, hashed_files) = identity_of(opts, &paths, probe_text)?;
     let key = identity.key();
     let cache_dir = opts.cache_dir.join(&key);
     if check_cache(&cache_dir, &identity).is_none() {
@@ -650,6 +662,14 @@ pub fn locate(opts: &IndexOptions) -> Result<IndexOutcome> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn salmon_identity_uses_legacy_first_line_last_word_parsing() {
+        let salmon = Path::new("salmon");
+        assert_eq!(salmon_version_from_text("salmon 2.13.0\nbuild 999\n", salmon).unwrap(), "2.13.0");
+        assert_eq!(salmon_version_from_text("salmon alpha\nbeta\n", salmon).unwrap(), "alpha");
+        assert_eq!(salmon_version_from_text(concat!("salmon alpha", "beta\n"), salmon).unwrap(), "alphabeta");
+        assert_eq!(salmon_version_from_text("salmon alpha", salmon).unwrap(), "alpha");
+    }
 
     fn identity(gtf_sha256: &str, transcript_sha256: &str) -> Identity {
         Identity {
